@@ -184,8 +184,32 @@
   }
 
   /* ========================================================================
-     60FPS SCROLL-REACTIVE LIQUID LIGHT BACKGROUND & PROGRESS BAR
+     60FPS CROSS-PLATFORM SCROLL-REACTIVE LIGHT STAGE & PROGRESS BAR
      ======================================================================== */
+
+  function setGpuTransform(el, value) {
+    if (!el || !el.style) return;
+    el.style.webkitTransform = value;
+    el.style.transform = value;
+  }
+
+  function sweepVisibleReveals() {
+    const vh = window.innerHeight || 900;
+    $$('[data-reveal]:not(.is-revealed)').forEach((el) => {
+      if (typeof el.getBoundingClientRect !== 'function') {
+        el.classList.add('is-revealed');
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      // Reveal if in/near viewport OR already scrolled above viewport so no card ever sticks invisible
+      if (rect.top <= vh + 24 || rect.bottom <= 0) {
+        el.classList.add('is-revealed');
+        if (revealObserver) {
+          revealObserver.unobserve(el);
+        }
+      }
+    });
+  }
 
   function initScrollMotion() {
     const progressBar = $('#scroll-progress-bar');
@@ -204,16 +228,20 @@
     let rafId = null;
 
     function getMaxScroll() {
-      return Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      return Math.max(1, document.documentElement.scrollHeight - (window.innerHeight || 900));
     }
 
     function applyTransforms(scrollPos) {
       const maxScroll = getMaxScroll();
       const progress = Math.max(0, Math.min(1, scrollPos / maxScroll));
+      const isCompact = (window.innerWidth || 1440) < 768;
+      const damp = isCompact ? 0.55 : 1;
 
       if (progressBar) {
-        progressBar.style.transform = `scaleX(${progress.toFixed(4)})`;
+        setGpuTransform(progressBar, `scaleX(${progress.toFixed(4)})`);
       }
+
+      sweepVisibleReveals();
 
       if (reducedMotionQuery.matches) {
         return;
@@ -221,63 +249,63 @@
 
       // Smooth multi-layer GPU parallax transforms (pure translate3d + opacity)
       if (orbViolet) {
-        const vx = -progress * 150;
-        const vy = progress * 190;
-        const vScale = 1 + Math.sin(progress * Math.PI) * 0.18;
-        orbViolet.style.transform = `translate3d(${vx.toFixed(2)}px, ${vy.toFixed(2)}px, 0) scale(${vScale.toFixed(3)})`;
+        const vx = -progress * 150 * damp;
+        const vy = progress * 190 * damp;
+        const vScale = 1 + Math.sin(progress * Math.PI) * 0.16 * damp;
+        setGpuTransform(orbViolet, `translate3d(${vx.toFixed(2)}px, ${vy.toFixed(2)}px, 0) scale(${vScale.toFixed(3)})`);
         orbViolet.style.opacity = (0.92 - progress * 0.2).toFixed(3);
       }
 
       if (orbMint) {
-        const mx = progress * 185;
-        const my = -progress * 205;
-        const mScale = 0.94 + Math.sin(progress * Math.PI * 1.15) * 0.22;
-        orbMint.style.transform = `translate3d(${mx.toFixed(2)}px, ${my.toFixed(2)}px, 0) scale(${mScale.toFixed(3)})`;
+        const mx = progress * 185 * damp;
+        const my = -progress * 205 * damp;
+        const mScale = 0.94 + Math.sin(progress * Math.PI * 1.15) * 0.2 * damp;
+        setGpuTransform(orbMint, `translate3d(${mx.toFixed(2)}px, ${my.toFixed(2)}px, 0) scale(${mScale.toFixed(3)})`);
         orbMint.style.opacity = (0.68 + Math.sin(progress * Math.PI) * 0.32).toFixed(3);
       }
 
       if (orbLavender) {
-        const lx = Math.sin(progress * Math.PI * 2) * 95;
-        const ly = -progress * 120;
-        orbLavender.style.transform = `translate3d(${lx.toFixed(2)}px, ${ly.toFixed(2)}px, 0)`;
+        const lx = Math.sin(progress * Math.PI * 2) * 95 * damp;
+        const ly = -progress * 120 * damp;
+        setGpuTransform(orbLavender, `translate3d(${lx.toFixed(2)}px, ${ly.toFixed(2)}px, 0)`);
       }
 
       if (ambientRibbon) {
-        const rx = -progress * 64;
-        const ry = -progress * 124;
-        const rot = (progress - 0.5) * 6.5;
-        ambientRibbon.style.transform = `translate3d(${rx.toFixed(2)}px, ${ry.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+        const rx = -progress * 64 * damp;
+        const ry = -progress * 124 * damp;
+        const rot = (progress - 0.5) * 6.5 * damp;
+        setGpuTransform(ambientRibbon, `translate3d(${rx.toFixed(2)}px, ${ry.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`);
       }
 
       if (ambientStreaks) {
-        ambientStreaks.style.transform = `translate3d(0, ${(-progress * 90).toFixed(2)}px, 0)`;
+        setGpuTransform(ambientStreaks, `translate3d(0, ${(-progress * 90 * damp).toFixed(2)}px, 0)`);
       }
 
       if (ambientScanlines) {
         const sy = (scrollPos * 0.1) % 32;
-        ambientScanlines.style.transform = `translate3d(0, ${(-sy).toFixed(2)}px, 0)`;
+        setGpuTransform(ambientScanlines, `translate3d(0, ${(-sy).toFixed(2)}px, 0)`);
       }
 
       // Section-level depth parallax glows
       const vh = window.innerHeight || 900;
       depthLayers.forEach((layer) => {
-        const depth = Number(layer.dataset.depth || 0.1);
+        const depth = Number(layer.dataset.depth || 0.1) * damp;
         const parent = layer.parentElement;
         if (!parent || typeof parent.getBoundingClientRect !== 'function') return;
         const rect = parent.getBoundingClientRect();
         if (rect.bottom < -120 || rect.top > vh + 120) return;
         const centerOffset = (rect.top + rect.height * 0.5) - vh * 0.5;
         const shiftY = -centerOffset * depth;
-        layer.style.transform = `translate3d(0, ${shiftY.toFixed(2)}px, 0)`;
+        setGpuTransform(layer, `translate3d(0, ${shiftY.toFixed(2)}px, 0)`);
       });
 
       // Energetic hero depth parallax while hero is near the viewport
       if (scrollPos < 1200) {
         if (heroStreaks) {
-          heroStreaks.style.transform = `translate3d(${(scrollPos * 0.08).toFixed(2)}px, ${(scrollPos * 0.22).toFixed(2)}px, 0)`;
+          setGpuTransform(heroStreaks, `translate3d(${(scrollPos * 0.08 * damp).toFixed(2)}px, ${(scrollPos * 0.22 * damp).toFixed(2)}px, 0)`);
         }
         if (heroRibbon) {
-          heroRibbon.style.transform = `translate3d(${(-scrollPos * 0.06).toFixed(2)}px, ${(scrollPos * 0.16).toFixed(2)}px, 0)`;
+          setGpuTransform(heroRibbon, `translate3d(${(-scrollPos * 0.06 * damp).toFixed(2)}px, ${(scrollPos * 0.16 * damp).toFixed(2)}px, 0)`);
         }
       }
     }
@@ -307,11 +335,12 @@
 
     window.addEventListener('scroll', scheduleTick, { passive: true });
     window.addEventListener('resize', scheduleTick, { passive: true });
+    window.addEventListener('orientationchange', scheduleTick, { passive: true });
     applyTransforms(targetScroll);
   }
 
   /* ========================================================================
-     INTERSECTION OBSERVER REVEALS
+     DUAL-ENGINE SCROLL REVEAL (INTERSECTION OBSERVER + SCROLL FALLBACK)
      ======================================================================== */
 
   function observeRevealElement(element, delayMs = 0) {
@@ -342,14 +371,18 @@
         });
       },
       {
-        threshold: 0.08,
-        rootMargin: '0px 0px -32px 0px',
+        threshold: 0.05,
+        rootMargin: '0px 0px -15px 0px',
       },
     );
 
     $$('[data-reveal]').forEach((el) => {
       observeRevealElement(el, Number(el.dataset.revealDelay || 0));
     });
+
+    // Safety sweep after layout settles so nothing can ever stay invisible on mobile browsers
+    sweepVisibleReveals();
+    setTimeout(sweepVisibleReveals, 550);
   }
 
   /* ========================================================================
@@ -415,6 +448,16 @@
 
   function initHypeInteractions() {
     if (reducedMotionQuery.matches) return;
+
+    // Touch-tap luminous parity for Android & iOS Safari
+    $$('.team-card, .action-tile, .btn-primary').forEach((el) => {
+      const addTap = () => el.classList.add('is-tapped');
+      const removeTap = () => setTimeout(() => el.classList.remove('is-tapped'), 160);
+      el.addEventListener('pointerdown', addTap, { passive: true });
+      el.addEventListener('pointerup', removeTap, { passive: true });
+      el.addEventListener('pointercancel', removeTap, { passive: true });
+    });
+
     const finePointer = typeof window.matchMedia === 'function'
       ? window.matchMedia('(pointer: fine)').matches
       : true;
@@ -1120,6 +1163,7 @@
       container.append(row);
       observeRevealElement(row, Math.min(180, index * 30));
     });
+    sweepVisibleReveals();
   }
 
   function renderBreakdown() {

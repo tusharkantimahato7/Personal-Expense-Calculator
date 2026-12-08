@@ -136,14 +136,17 @@ const CORE_TEAM = [
     badge: 'CORE BUILDER',
     bio: 'Co-creator of Spendbook, shaping how every rupee gets logged, filtered, and understood.',
     delay: 0,
+    isCreator: false,
   },
   {
-    index: '02 // CORE',
+    index: '02 // CREATOR',
     initial: 'T',
     name: 'Tushar',
-    badge: 'CORE BUILDER',
-    bio: 'Co-creator of Spendbook, turning the ledger into a fast, luminous daily money tool.',
-    delay: 110,
+    role: 'Founder & Lead Architect',
+    badge: 'PROJECT CREATOR',
+    bio: 'Creator of Spendbook, architecting the precision paise engine, luminous interface, and real-time budget telemetry.',
+    delay: 100,
+    isCreator: true,
   },
   {
     index: '03 // CORE',
@@ -152,6 +155,7 @@ const CORE_TEAM = [
     badge: 'CORE BUILDER',
     bio: 'Co-creator of Spendbook, pushing every release toward sharper insight and smoother flow.',
     delay: 200,
+    isCreator: false,
   },
 ];
 
@@ -213,72 +217,90 @@ function App() {
     window.setTimeout(() => setErrorMessage(''), 4200);
   }, []);
 
-  /* 60fps scroll-reactive background parallax + navbar scroll progress */
+  /* 60fps cross-platform scroll-reactive background parallax + navbar progress + reveal sweep */
   useEffect(() => {
     const reduced = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const setGpu = (el, val) => {
+      if (!el || !el.style) return;
+      el.style.webkitTransform = val;
+      el.style.transform = val;
+    };
+
+    const sweepReveals = () => {
+      const vh = window.innerHeight || 900;
+      document.querySelectorAll('[data-reveal]:not(.is-revealed)').forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= vh + 24 || rect.bottom <= 0) {
+          el.classList.add('is-revealed');
+        }
+      });
+    };
 
     let targetScroll = window.scrollY || 0;
     let currentScroll = targetScroll;
     let rafId = null;
 
     const applyTransforms = (scrollPos) => {
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const vh = window.innerHeight || 900;
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
       const progress = Math.max(0, Math.min(1, scrollPos / maxScroll));
+      const damp = (window.innerWidth || 1440) < 768 ? 0.55 : 1;
 
       if (progressBarRef.current) {
-        progressBarRef.current.style.transform = `scaleX(${progress.toFixed(4)})`;
+        setGpu(progressBarRef.current, `scaleX(${progress.toFixed(4)})`);
       }
+      sweepReveals();
       if (reduced) return;
 
       if (orbVioletRef.current) {
-        const vx = -progress * 150;
-        const vy = progress * 190;
-        const vScale = 1 + Math.sin(progress * Math.PI) * 0.18;
-        orbVioletRef.current.style.transform = `translate3d(${vx.toFixed(2)}px, ${vy.toFixed(2)}px, 0) scale(${vScale.toFixed(3)})`;
+        const vx = -progress * 150 * damp;
+        const vy = progress * 190 * damp;
+        const vScale = 1 + Math.sin(progress * Math.PI) * 0.16 * damp;
+        setGpu(orbVioletRef.current, `translate3d(${vx.toFixed(2)}px, ${vy.toFixed(2)}px, 0) scale(${vScale.toFixed(3)})`);
         orbVioletRef.current.style.opacity = (0.92 - progress * 0.2).toFixed(3);
       }
       if (orbMintRef.current) {
-        const mx = progress * 185;
-        const my = -progress * 205;
-        const mScale = 0.94 + Math.sin(progress * Math.PI * 1.15) * 0.22;
-        orbMintRef.current.style.transform = `translate3d(${mx.toFixed(2)}px, ${my.toFixed(2)}px, 0) scale(${mScale.toFixed(3)})`;
+        const mx = progress * 185 * damp;
+        const my = -progress * 205 * damp;
+        const mScale = 0.94 + Math.sin(progress * Math.PI * 1.15) * 0.2 * damp;
+        setGpu(orbMintRef.current, `translate3d(${mx.toFixed(2)}px, ${my.toFixed(2)}px, 0) scale(${mScale.toFixed(3)})`);
         orbMintRef.current.style.opacity = (0.68 + Math.sin(progress * Math.PI) * 0.32).toFixed(3);
       }
       if (orbLavenderRef.current) {
-        const lx = Math.sin(progress * Math.PI * 2) * 95;
-        const ly = -progress * 120;
-        orbLavenderRef.current.style.transform = `translate3d(${lx.toFixed(2)}px, ${ly.toFixed(2)}px, 0)`;
+        const lx = Math.sin(progress * Math.PI * 2) * 95 * damp;
+        const ly = -progress * 120 * damp;
+        setGpu(orbLavenderRef.current, `translate3d(${lx.toFixed(2)}px, ${ly.toFixed(2)}px, 0)`);
       }
       if (ambientRibbonRef.current) {
-        const rx = -progress * 64;
-        const ry = -progress * 124;
-        const rot = (progress - 0.5) * 6.5;
-        ambientRibbonRef.current.style.transform = `translate3d(${rx.toFixed(2)}px, ${ry.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+        const rx = -progress * 64 * damp;
+        const ry = -progress * 124 * damp;
+        const rot = (progress - 0.5) * 6.5 * damp;
+        setGpu(ambientRibbonRef.current, `translate3d(${rx.toFixed(2)}px, ${ry.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`);
       }
       if (ambientStreaksRef.current) {
-        ambientStreaksRef.current.style.transform = `translate3d(0, ${(-progress * 90).toFixed(2)}px, 0)`;
+        setGpu(ambientStreaksRef.current, `translate3d(0, ${(-progress * 90 * damp).toFixed(2)}px, 0)`);
       }
       if (ambientScanlinesRef.current) {
         const sy = (scrollPos * 0.1) % 32;
-        ambientScanlinesRef.current.style.transform = `translate3d(0, ${(-sy).toFixed(2)}px, 0)`;
+        setGpu(ambientScanlinesRef.current, `translate3d(0, ${(-sy).toFixed(2)}px, 0)`);
       }
-      const vh = window.innerHeight || 900;
       document.querySelectorAll('[data-depth]').forEach((layer) => {
-        const depth = Number(layer.getAttribute('data-depth') || 0.1);
+        const depth = Number(layer.getAttribute('data-depth') || 0.1) * damp;
         const parent = layer.parentElement;
         if (!parent) return;
         const rect = parent.getBoundingClientRect();
         if (rect.bottom < -120 || rect.top > vh + 120) return;
         const centerOffset = rect.top + rect.height * 0.5 - vh * 0.5;
-        layer.style.transform = `translate3d(0, ${(-centerOffset * depth).toFixed(2)}px, 0)`;
+        setGpu(layer, `translate3d(0, ${(-centerOffset * depth).toFixed(2)}px, 0)`);
       });
       if (scrollPos < 1200) {
         if (heroStreaksRef.current) {
-          heroStreaksRef.current.style.transform = `translate3d(${(scrollPos * 0.08).toFixed(2)}px, ${(scrollPos * 0.22).toFixed(2)}px, 0)`;
+          setGpu(heroStreaksRef.current, `translate3d(${(scrollPos * 0.08 * damp).toFixed(2)}px, ${(scrollPos * 0.22 * damp).toFixed(2)}px, 0)`);
         }
         if (heroRibbonRef.current) {
-          heroRibbonRef.current.style.transform = `translate3d(${(-scrollPos * 0.06).toFixed(2)}px, ${(scrollPos * 0.16).toFixed(2)}px, 0)`;
+          setGpu(heroRibbonRef.current, `translate3d(${(-scrollPos * 0.06 * damp).toFixed(2)}px, ${(scrollPos * 0.16 * damp).toFixed(2)}px, 0)`);
         }
       }
     };
@@ -304,16 +326,18 @@ function App() {
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
+    window.addEventListener('orientationchange', onScroll, { passive: true });
     applyTransforms(targetScroll);
 
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
+      window.removeEventListener('orientationchange', onScroll);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);
 
-  /* IntersectionObserver scroll-triggered reveals */
+  /* Dual-engine IntersectionObserver scroll reveals + safety fallback */
   useEffect(() => {
     const reduced = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -334,8 +358,21 @@ function App() {
           }
         });
       },
-      { threshold: 0.08, rootMargin: '0px 0px -32px 0px' },
+      { threshold: 0.05, rootMargin: '0px 0px -15px 0px' },
     );
+
+    const sweep = () => {
+      const vh = window.innerHeight || 900;
+      targets.forEach((el) => {
+        if (!el.classList.contains('is-revealed')) {
+          const rect = el.getBoundingClientRect();
+          if (rect.top <= vh + 24 || rect.bottom <= 0) {
+            el.classList.add('is-revealed');
+            observer.unobserve(el);
+          }
+        }
+      });
+    };
 
     targets.forEach((el) => {
       if (!el.classList.contains('is-revealed')) {
@@ -345,19 +382,40 @@ function App() {
       }
     });
 
-    return () => observer.disconnect();
+    sweep();
+    const fallbackTimer = window.setTimeout(sweep, 550);
+
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      observer.disconnect();
+    };
   }, [expenses]);
 
-  /* Magnetic CTA, 3D tilt team cards, and cursor shimmer borders */
+  /* Touch-tap parity + Desktop magnetic CTA, 3D tilt team cards, and cursor shimmer */
   useEffect(() => {
     const reduced = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return undefined;
+
+    const cleanups = [];
+
+    document.querySelectorAll('.team-card, .action-tile, .btn-primary').forEach((el) => {
+      const addTap = () => el.classList.add('is-tapped');
+      const removeTap = () => window.setTimeout(() => el.classList.remove('is-tapped'), 160);
+      el.addEventListener('pointerdown', addTap, { passive: true });
+      el.addEventListener('pointerup', removeTap, { passive: true });
+      el.addEventListener('pointercancel', removeTap, { passive: true });
+      cleanups.push(() => {
+        el.removeEventListener('pointerdown', addTap);
+        el.removeEventListener('pointerup', removeTap);
+        el.removeEventListener('pointercancel', removeTap);
+      });
+    });
+
     const fine = typeof window.matchMedia === 'function'
       ? window.matchMedia('(pointer: fine)').matches
       : true;
-    if (reduced || !fine) return undefined;
-
-    const cleanups = [];
+    if (!fine) return () => cleanups.forEach((fn) => fn());
 
     document.querySelectorAll('[data-magnetic]').forEach((btn) => {
       const onMove = (event) => {
@@ -758,6 +816,7 @@ function App() {
             </filter>
           </defs>
           <path
+            className="svg-blur-glow"
             d="M-80 860 C260 670, 490 540, 820 460 C1140 382, 1340 210, 1680 65"
             stroke="#9945ff"
             strokeOpacity="0.16"
@@ -901,6 +960,7 @@ function App() {
                 </filter>
               </defs>
               <path
+                className="svg-blur-glow"
                 d="M290 805 C510 680, 620 520, 860 445 C1095 372, 1210 210, 1510 92"
                 stroke="#9945ff"
                 strokeOpacity="0.34"
@@ -1015,9 +1075,9 @@ function App() {
                   <feGaussianBlur stdDeviation="14" />
                 </filter>
               </defs>
-              <ellipse cx="420" cy="190" rx="340" ry="18" fill="#14f195" fillOpacity="0.16" filter="url(#reactSpeedBlur)" />
-              <ellipse cx="1040" cy="215" rx="360" ry="20" fill="#14f195" fillOpacity="0.18" filter="url(#reactSpeedBlur)" />
-              <ellipse cx="760" cy="175" rx="280" ry="16" fill="#9945ff" fillOpacity="0.14" filter="url(#reactSpeedBlur)" />
+              <ellipse className="svg-blur-glow" cx="420" cy="190" rx="340" ry="18" fill="#14f195" fillOpacity="0.16" filter="url(#reactSpeedBlur)" />
+              <ellipse className="svg-blur-glow" cx="1040" cy="215" rx="360" ry="20" fill="#14f195" fillOpacity="0.18" filter="url(#reactSpeedBlur)" />
+              <ellipse className="svg-blur-glow" cx="760" cy="175" rx="280" ry="16" fill="#9945ff" fillOpacity="0.14" filter="url(#reactSpeedBlur)" />
             </svg>
           </div>
 
@@ -1530,29 +1590,64 @@ function App() {
 
             <div className="team-grid">
               {CORE_TEAM.map((member) => (
-                <div className="team-card-wrap" key={member.name} data-reveal="" data-reveal-delay={member.delay}>
-                  <article className="team-card" data-tilt="" data-shimmer="">
-                    <span className="team-card-glow" aria-hidden="true" />
-                    <span className="shimmer-ring" aria-hidden="true" />
-                    <div className="team-card-top">
-                      <span className="team-index">{member.index}</span>
-                      <span className="team-status">
-                        <span className="status-pulse" aria-hidden="true" />
-                        SHIPPING
-                      </span>
-                    </div>
-                    <div className="team-avatar" aria-hidden="true">
-                      <span className="team-avatar-ring" />
-                      <span className="team-avatar-core">{member.initial}</span>
-                    </div>
-                    <h3 className="team-name">{member.name}</h3>
-                    <span className="team-badge">{member.badge}</span>
-                    <p className="team-bio">{member.bio}</p>
-                    <div className="team-meta">
-                      <span>SPENDBOOK // 2026</span>
-                      <span aria-hidden="true">→</span>
-                    </div>
-                  </article>
+                <div
+                  className={`team-card-wrap ${member.isCreator ? 'team-card-wrap-creator' : ''}`}
+                  key={member.name}
+                  data-reveal=""
+                  data-reveal-delay={member.delay}
+                >
+                  {member.isCreator ? <span className="creator-halo" aria-hidden="true" /> : null}
+                  {member.isCreator ? (
+                    <article className="team-card team-card-creator" data-tilt="" data-shimmer="">
+                      <div className="team-card-surface">
+                        <span className="team-card-glow" aria-hidden="true" />
+                        <div className="team-card-top">
+                          <span className="team-index">{member.index}</span>
+                          <span className="creator-badge">
+                            <span className="status-pulse" aria-hidden="true" />
+                            {member.badge}
+                          </span>
+                        </div>
+                        <div className="team-avatar team-avatar-creator" aria-hidden="true">
+                          <span className="team-avatar-ring" />
+                          <span className="team-avatar-core">{member.initial}</span>
+                        </div>
+                        <div className="creator-identity">
+                          <h3 className="team-name">{member.name}</h3>
+                          <p className="creator-role">{member.role}</p>
+                          <span className="creator-signature-line" aria-hidden="true" />
+                        </div>
+                        <p className="team-bio">{member.bio}</p>
+                        <div className="team-meta creator-meta">
+                          <span>SPENDBOOK // CREATOR</span>
+                          <span aria-hidden="true">✦</span>
+                        </div>
+                      </div>
+                    </article>
+                  ) : (
+                    <article className="team-card" data-tilt="" data-shimmer="">
+                      <span className="team-card-glow" aria-hidden="true" />
+                      <span className="shimmer-ring" aria-hidden="true" />
+                      <div className="team-card-top">
+                        <span className="team-index">{member.index}</span>
+                        <span className="team-status">
+                          <span className="status-pulse" aria-hidden="true" />
+                          SHIPPING
+                        </span>
+                      </div>
+                      <div className="team-avatar" aria-hidden="true">
+                        <span className="team-avatar-ring" />
+                        <span className="team-avatar-core">{member.initial}</span>
+                      </div>
+                      <h3 className="team-name">{member.name}</h3>
+                      <span className="team-badge">{member.badge}</span>
+                      <p className="team-bio">{member.bio}</p>
+                      <div className="team-meta">
+                        <span>SPENDBOOK // 2026</span>
+                        <span aria-hidden="true">→</span>
+                      </div>
+                    </article>
+                  )}
                 </div>
               ))}
             </div>

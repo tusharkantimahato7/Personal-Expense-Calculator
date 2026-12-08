@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
   <meta name="description" content="Spendbook Expense Ledger — precision personal expense calculator with monthly budgets, live telemetry, category breakdown, and instant CSV export.">
   <title>Spendbook — Expense Ledger</title>
@@ -44,9 +44,9 @@
           <feGaussianBlur stdDeviation="20"/>
         </filter>
       </defs>
-      <path d="M-80 860 C260 670, 490 540, 820 460 C1140 382, 1340 210, 1680 65"
+      <path class="svg-blur-glow" d="M-80 860 C260 670, 490 540, 820 460 C1140 382, 1340 210, 1680 65"
             stroke="#9945ff" stroke-opacity="0.16" stroke-width="120" stroke-linecap="round" filter="url(#ambientBlur)"/>
-      <path d="M-40 890 C310 720, 560 610, 910 530 C1210 462, 1410 300, 1710 155"
+      <path class="svg-blur-glow" d="M-40 890 C310 720, 560 610, 910 530 C1210 462, 1410 300, 1710 155"
             stroke="#14f195" stroke-opacity="0.12" stroke-width="76" stroke-linecap="round" filter="url(#ambientBlur)"/>
       <path d="M-90 865 C260 675, 495 545, 830 465 C1150 388, 1350 215, 1690 70"
             stroke="url(#ambientRibbonCore)" stroke-width="92" stroke-linecap="round"/>
@@ -168,9 +168,9 @@
               <feGaussianBlur stdDeviation="16" result="blur"/>
             </filter>
           </defs>
-          <path d="M290 805 C510 680, 620 520, 860 445 C1095 372, 1210 210, 1510 92"
+          <path class="svg-blur-glow" d="M290 805 C510 680, 620 520, 860 445 C1095 372, 1210 210, 1510 92"
                 stroke="#9945ff" stroke-opacity="0.34" stroke-width="112" stroke-linecap="round" filter="url(#ribbonGlow)"/>
-          <path d="M460 810 C670 690, 775 565, 1020 505 C1210 458, 1340 310, 1530 210"
+          <path class="svg-blur-glow" d="M460 810 C670 690, 775 565, 1020 505 C1210 458, 1340 310, 1530 210"
                 stroke="#14f195" stroke-opacity="0.18" stroke-width="64" stroke-linecap="round" filter="url(#ribbonGlow)"/>
           <path d="M250 820 C485 680, 610 505, 865 426 C1110 350, 1225 186, 1520 72"
                 stroke="url(#ribbonBody)" stroke-width="116" stroke-linecap="round"/>
@@ -275,9 +275,9 @@
               <stop offset="100%" stop-color="#14f195" stop-opacity="0"/>
             </linearGradient>
           </defs>
-          <ellipse cx="420" cy="190" rx="340" ry="18" fill="#14f195" fill-opacity="0.16" filter="url(#speedBlur)"/>
-          <ellipse cx="1040" cy="215" rx="360" ry="20" fill="#14f195" fill-opacity="0.18" filter="url(#speedBlur)"/>
-          <ellipse cx="760" cy="175" rx="280" ry="16" fill="#9945ff" fill-opacity="0.14" filter="url(#speedBlur)"/>
+          <ellipse class="svg-blur-glow" cx="420" cy="190" rx="340" ry="18" fill="#14f195" fill-opacity="0.16" filter="url(#speedBlur)"/>
+          <ellipse class="svg-blur-glow" cx="1040" cy="215" rx="360" ry="20" fill="#14f195" fill-opacity="0.18" filter="url(#speedBlur)"/>
+          <ellipse class="svg-blur-glow" cx="760" cy="175" rx="280" ry="16" fill="#9945ff" fill-opacity="0.14" filter="url(#speedBlur)"/>
           <rect x="80" y="168" width="460" height="2" rx="1" fill="url(#mintStreak)" opacity="0.65"/>
           <rect x="340" y="196" width="580" height="2.5" rx="1.25" fill="url(#mintStreak)" opacity="0.8"/>
           <rect x="780" y="152" width="420" height="2" rx="1" fill="url(#mintStreak)" opacity="0.55"/>
@@ -701,22 +701,30 @@
             </article>
           </div>
 
-          <div class="team-card-wrap" data-reveal data-reveal-delay="110">
-            <article class="team-card" data-tilt data-shimmer>
-              <span class="team-card-glow" aria-hidden="true"></span>
-              <span class="shimmer-ring" aria-hidden="true"></span>
-              <div class="team-card-top">
-                <span class="team-index">02 // CORE</span>
-                <span class="team-status"><span class="status-pulse" aria-hidden="true"></span>SHIPPING</span>
+          <div class="team-card-wrap team-card-wrap-creator" data-reveal data-reveal-delay="100">
+            <span class="creator-halo" aria-hidden="true"></span>
+            <article class="team-card team-card-creator" data-tilt data-shimmer>
+              <div class="team-card-surface">
+                <span class="team-card-glow" aria-hidden="true"></span>
+                <div class="team-card-top">
+                  <span class="team-index">02 // CREATOR</span>
+                  <span class="creator-badge">
+                    <span class="status-pulse" aria-hidden="true"></span>
+                    PROJECT CREATOR
+                  </span>
+                </div>
+                <div class="team-avatar team-avatar-creator" aria-hidden="true">
+                  <span class="team-avatar-ring"></span>
+                  <span class="team-avatar-core">T</span>
+                </div>
+                <div class="creator-identity">
+                  <h3 class="team-name">Tushar</h3>
+                  <p class="creator-role">Founder &amp; Lead Architect</p>
+                  <span class="creator-signature-line" aria-hidden="true"></span>
+                </div>
+                <p class="team-bio">Creator of Spendbook, architecting the precision paise engine, luminous interface, and real-time budget telemetry.</p>
+                <div class="team-meta creator-meta"><span>SPENDBOOK // CREATOR</span><span aria-hidden="true">✦</span></div>
               </div>
-              <div class="team-avatar" aria-hidden="true">
-                <span class="team-avatar-ring"></span>
-                <span class="team-avatar-core">T</span>
-              </div>
-              <h3 class="team-name">Tushar</h3>
-              <span class="team-badge">CORE BUILDER</span>
-              <p class="team-bio">Co-creator of Spendbook, turning the ledger into a fast, luminous daily money tool.</p>
-              <div class="team-meta"><span>SPENDBOOK // 2026</span><span aria-hidden="true">→</span></div>
             </article>
           </div>
 
