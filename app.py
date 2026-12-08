@@ -11,12 +11,13 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash
 
 
 BASE_DIR = Path(__file__).resolve().parent
+DOCS_DIR = BASE_DIR / "docs"
 
 if os.environ.get("LOAD_DOTENV", "1") != "0":
     try:
@@ -343,9 +344,51 @@ def create_app() -> Flask:
             auth_enabled=is_auth_enabled(),
         )
 
+
+    @app.get("/stillbook")
+    def stillbook_root() -> Any:
+        return redirect(url_for("stillbook_page"))
+
+    @app.get("/stillbook/")
+    def stillbook_page() -> Any:
+        if not DOCS_DIR.exists():
+            return Response("Stillbook page is unavailable", status=404, mimetype="text/plain")
+        return send_from_directory(DOCS_DIR, "index.html")
+
+    @app.get("/stillbook/<path:asset>")
+    def stillbook_asset(asset: str) -> Any:
+        if not DOCS_DIR.exists():
+            return Response("Stillbook asset is unavailable", status=404, mimetype="text/plain")
+
+        safe_asset = asset.strip().lstrip("/")
+        if not safe_asset or safe_asset.startswith("."):
+            abort(404)
+
+        target_path = (DOCS_DIR / safe_asset).resolve()
+        docs_root = DOCS_DIR.resolve()
+
+        if docs_root != target_path and docs_root not in target_path.parents:
+            abort(404)
+        if not target_path.is_file():
+            abort(404)
+
+        return send_from_directory(DOCS_DIR, safe_asset)
+
     @app.get("/api/health")
     def health() -> Any:
         return jsonify({"status": "ok"})
+
+    
+
+    @app.get("/api/session")
+    def session_state() -> Any:
+        return jsonify(
+            {
+                "auth_enabled": is_auth_enabled(),
+                "authenticated": bool(session.get("authenticated")) if is_auth_enabled() else True,
+                "csrf_token": get_or_create_csrf_token(),
+            }
+        )
 
     @app.get("/api/summary")
     def summary() -> Any:
@@ -873,6 +916,4 @@ if __name__ == "__main__":
     debug_enabled = os.environ.get("FLASK_DEBUG", "0") == "1" and not is_production_env()
     port = int(os.environ.get("PORT", "5000"))
     app.run(host="127.0.0.1", port=port, debug=debug_enabled)
-
-
 

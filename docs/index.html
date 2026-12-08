@@ -1,178 +1,86 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Personal Expense Calculator — Project Showcase</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
-    <header class="hero">
-      <div class="container hero-inner">
-        <div class="brand-row">
-          <div class="brand-mark" aria-hidden="true">₹</div>
-          <div>
-            <p class="eyebrow">Personal Finance Web Application</p>
-            <h1>Personal Expense Calculator</h1>
-          </div>
-        </div>
-        <p class="lead">
-          A monthly budget and expense tracking web app built with
-          <strong>Python Flask</strong>, <strong>SQLite</strong> (exact integer-paise
-          accounting), <strong>HTML/CSS/JavaScript</strong>, and <strong>Chart.js</strong>.
-        </p>
-        <div class="cta-row">
-          <a
-            class="btn btn-primary"
-            href="https://github.com/tusharkantimahato7/Personal-Expense-Calculator"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            View Repository on GitHub
-          </a>
-          <a class="btn btn-secondary" href="#run-locally">Run Locally</a>
-        </div>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121212">
+  <meta name="description" content="A calmer way to track spending with the Flask API and SQLite persistence.">
+  <title>Stillbook — Make room for what matters</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="nav-inner wrap">
+      <a class="brand" href="#top" aria-label="Stillbook home"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><span>stillbook<span class="brand-dot">.</span></span></a>
+      <nav class="desktop-nav" aria-label="Main navigation"><a href="#workspace">The workspace</a><a href="#approach">Our approach</a><a href="#details">The details</a></nav>
+      <a class="nav-action" href="#workspace">Open your book <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="hero-copy wrap">
+        <p class="eyebrow"><span class="spark">✳</span> A LITTLE MORE CLARITY, EVERY DAY</p>
+        <h1>Make room for<br><em>what matters.</em></h1>
+        <p class="hero-lead">A thoughtful place for your money. Keep track of the everyday, and see the bigger picture unfold.</p>
+        <a class="text-link" href="#workspace">Take a look inside <span aria-hidden="true">↓</span></a>
       </div>
-    </header>
-
-    <main class="container main-content">
-      <section class="notice-banner" role="note" aria-label="Static hosting limitation">
-        <h2>Static Showcase Notice (GitHub Pages)</h2>
-        <p>
-          This page is hosted on <strong>GitHub Pages</strong>, which serves static files only.
-          The <strong>Flask backend API</strong> and <strong>SQLite database</strong> are
-          <strong>not running</strong> on this URL, so live expense creation, editing, deletion,
-          login, and database-backed charts require running the Flask app locally or deploying it
-          to a Python backend host.
-        </p>
-      </section>
-
-      <section class="panel" id="features">
-        <h2>Application Capabilities (When Running with Flask)</h2>
-        <div class="grid">
-          <article class="card">
-            <h3>Exact Integer-Paise Money Storage</h3>
-            <p>
-              Validates currency with Python <code>Decimal</code> (half-up rounding, max 2
-              decimals) and stores amounts as SQLite <code>INTEGER</code> paise to eliminate
-              floating-point rounding drift.
-            </p>
-          </article>
-          <article class="card">
-            <h3>Expense &amp; Budget Management</h3>
-            <p>
-              Full CRUD for categorized expenses, monthly budget targets, warning-state thresholds
-              (Healthy, Warning &ge;80%, Critical &ge;100%), and reusable date-range/category/search
-              filtering.
-            </p>
-          </article>
-          <article class="card">
-            <h3>Interactive Analytics</h3>
-            <p>
-              Server-calculated monthly summary cards, category breakdown doughnut chart, and
-              6-month spending vs. budget trend chart powered by Chart.js.
-            </p>
-          </article>
-          <article class="card">
-            <h3>Production Hardening</h3>
-            <p>
-              DOM-safe rendering (no <code>innerHTML</code>), strict input/date validation,
-              single-owner environment-based login, CSRF protection, rate limiting, and atomic
-              SQLite backup support.
-            </p>
-          </article>
-        </div>
-      </section>
-
-      <section class="panel" id="architecture">
-        <h2>Architecture Overview</h2>
-        <div class="stack-list">
-          <div>
-            <strong>Backend:</strong> Python Flask (<code>app.py</code>, <code>wsgi.py</code>)
-          </div>
-          <div>
-            <strong>Database:</strong> SQLite (<code>instance/expenses.db</code>, schema
-            <code>PRAGMA user_version = 1</code>)
-          </div>
-          <div>
-            <strong>Frontend:</strong> Semantic HTML5 (<code>templates/index.html</code>), CSS3
-            (<code>static/css/style.css</code>), Vanilla JS (<code>static/js/dashboard.js</code>)
-          </div>
-          <div>
-            <strong>Charts:</strong> Chart.js 4 (category doughnut &amp; monthly history line)
-          </div>
-          <div>
-            <strong>Testing:</strong> Automated <code>pytest</code> suite with isolated temporary
-            SQLite databases
+      <div class="workspace-stage wrap" id="workspace">
+        <div class="stage-glow" aria-hidden="true"></div>
+        <div class="workspace" aria-label="Expense workspace">
+          <aside class="workspace-sidebar">
+            <div class="workspace-brand"><span class="mini-symbol">✳</span> My space</div>
+            <p class="side-label">WORKSPACE</p>
+            <a class="side-link active" href="#workspace"><span>▦</span> Overview</a>
+            <a class="side-link" href="#transactions"><span>≡</span> Transactions</a>
+            <a class="side-link" href="#insights"><span>◷</span> Insights</a>
+            <div class="sidebar-bottom"><span class="avatar">S</span><div><strong>Your space</strong><small>Backed by Flask + SQLite</small></div></div>
+          </aside>
+          <div class="workspace-main">
+            <div class="workspace-top"><span>Workspace <span class="crumb">/</span> <strong>Overview</strong></span><span class="top-right"><span class="status-dot"></span> YOUR PERSONAL LEDGER</span></div>
+            <div class="dashboard-content">
+              <div class="dashboard-heading"><div><p class="overline">YOUR MONEY, IN PERSPECTIVE</p><h2>A little overview.</h2><p>Here’s how things are looking this month.</p></div><button class="button light add-expense" type="button"><span>＋</span> Add expense</button></div>
+              <div class="month-row"><label for="month">Viewing month</label><input id="month" type="month" aria-label="Viewing month"><button id="budget-open" class="subtle-button" type="button">Set monthly budget <span>↗</span></button><span id="sync-status" class="sync-status" aria-live="polite">Connecting…</span></div><p id="workspace-error" class="workspace-error" role="alert" hidden></p>
+              <div class="metrics">
+                <article class="metric"><span>Monthly budget <span class="metric-icon">↗</span></span><strong id="budget-total">₹0</strong><small>Your plan for the month</small></article>
+                <article class="metric"><span>Total spent <span class="metric-icon">↗</span></span><strong id="spent-total">₹0</strong><small id="expense-count">0 expenses recorded</small></article>
+                <article class="metric"><span>Left to spend <span class="metric-icon">↗</span></span><strong id="remaining-total">₹0</strong><small id="remaining-label">Set a budget to get started</small></article>
+              </div>
+              <div class="dashboard-lower">
+                <section class="activity-panel" id="transactions"><div class="panel-heading"><div><h3>Recent activity</h3><p>The little things add up.</p></div><button class="icon-button add-expense" type="button" aria-label="Add expense">＋</button></div><div id="expense-list" class="expense-list"></div></section>
+                <section class="insight-panel" id="insights"><div class="panel-heading"><div><h3>Spending breakdown</h3><p>Where your money goes.</p></div></div><div class="donut-wrap"><div id="donut" class="donut"><div><small>TOTAL SPENT</small><strong id="donut-total">₹0</strong></div></div></div><div id="legend" class="legend"></div></section>
+              </div>
+            </div>
           </div>
         </div>
-      </section>
-
-      <section class="panel" id="run-locally">
-        <h2>Run the Full Application Locally</h2>
-        <pre><code>git clone https://github.com/tusharkantimahato7/Personal-Expense-Calculator.git
-cd Personal-Expense-Calculator
-python -m pip install -r requirements-dev.txt
-python -m pytest -o addopts="" -v
-python app.py</code></pre>
-        <p class="muted">
-          Then open the local URL printed by Flask in your browser to use the full interactive
-          calculator backed by SQLite.
-        </p>
-      </section>
-
-      <section class="panel" id="roadmap">
-        <h2>Future Deployment Roadmap</h2>
-        <p class="muted">These are planned future phases, not completed deployments.</p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Platform</th>
-                <th>Planned Purpose</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>GitHub Pages</td>
-                <td>Initial static showcase</td>
-              </tr>
-              <tr>
-                <td>Vercel</td>
-                <td>Frontend hosting</td>
-              </tr>
-              <tr>
-                <td>Netlify</td>
-                <td>Alternative frontend hosting</td>
-              </tr>
-              <tr>
-                <td>Render</td>
-                <td>Flask backend hosting</td>
-              </tr>
-              <tr>
-                <td>PythonAnywhere</td>
-                <td>Alternative Flask hosting</td>
-              </tr>
-              <tr>
-                <td>Persistent storage</td>
-                <td>Production database persistence</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </main>
-
-    <footer class="footer">
-      <div class="container">
-        <p>Personal Expense Calculator &middot; Static showcase published via GitHub Pages</p>
+        <div class="stage-note"><span>✳</span> A calmer way to keep track <span class="stage-line"></span> MADE FOR THE EVERYDAY</div>
       </div>
-    </footer>
-  </body>
+    </section>
+    <section class="intro-section wrap" id="approach">
+      <div class="section-index"><span>01 / THE IDEA</span><span>✳</span></div>
+      <div class="intro-grid"><h2>Money is personal.<br><em>Your tools should be, too.</em></h2><div><p>Clarity doesn’t have to come with complexity. Stillbook brings your everyday spending into focus, one entry at a time.</p><a class="text-link" href="#details">A closer look <span aria-hidden="true">↗</span></a></div></div>
+    </section>
+    <section class="principles wrap" id="details">
+      <div class="principle-heading"><p class="eyebrow">A LITTLE INTENTION GOES A LONG WAY</p><h2>Less noise.<br><em>More knowing.</em></h2><p>All the essentials, thoughtfully brought together.</p></div>
+      <div class="feature-grid">
+        <article class="feature"><div class="feature-art art-one"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit-core">✳</div><span class="art-label">A CLEARER PICTURE</span></div><div class="feature-number">01</div><h3>See the whole picture</h3><p>Bring your expenses together and understand where your money is going each month.</p></article>
+        <article class="feature"><div class="feature-art art-two"><div class="line-chart"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div class="art-stamp">YOUR PACE<br><strong>YOUR PLAN</strong></div></div><div class="feature-number">02</div><h3>Make space for a plan</h3><p>Set a monthly budget and keep an eye on what’s left, without overcomplicating it.</p></article>
+        <article class="feature"><div class="feature-art art-three"><div class="paper-stack"><div></div><div></div><div><span>✳</span><i></i><i></i><i></i></div></div><span class="art-label">KEPT CLOSE TO HOME</span></div><div class="feature-number">03</div><h3>Keep it yours</h3><p>Your entries stay in this browser on this device. No account is needed to begin.</p></article>
+      </div>
+    </section>
+    <section class="closing wrap"><div><p class="eyebrow">A GOOD PLACE TO BEGIN</p><h2>Small steps.<br><em>Clearer days.</em></h2><p>Start wherever you are. Your next expense is a good place to begin.</p><a class="button light" href="#workspace">Open your book <span>↗</span></a></div><div class="threshold" aria-hidden="true"><svg viewBox="0 0 360 340" fill="none"><defs><linearGradient id="doorGlow" x1="100" y1="0" x2="270" y2="330"><stop stop-color="#b5a3e6" stop-opacity=".48"/><stop offset="1" stop-color="#637a78" stop-opacity=".06"/></linearGradient></defs><path d="M52 291h260M91 291V69l174-37v259M111 291V83l130-28v236" stroke="#b6b0bd" stroke-opacity=".5"/><path d="M111 83l130-28v236H111z" fill="url(#doorGlow)"/><path d="M111 83l92 27v181h-92V83z" fill="#16151b" stroke="#aaa2b5" stroke-opacity=".7"/><path d="M203 110l38-55M203 291l38 0M73 291l-30 20h270l-48-20" stroke="#b6b0bd" stroke-opacity=".4"/><circle cx="186" cy="200" r="3" fill="#ded7e9"/><path d="M281 92v27m-13-13h26m-22-9l18 18m0-18l-18 18" stroke="#d7c6f1" stroke-opacity=".7"/></svg></div></section>
+  </main>
+  <footer class="footer"><div class="wrap footer-inner"><div><a class="brand" href="#top"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><span>stillbook<span class="brand-dot">.</span></span></a><p>A little more clarity,<br>every day.</p></div><div><h3>EXPLORE</h3><a href="#workspace">Workspace</a><a href="#approach">Our approach</a><a href="#details">The details</a></div><div><h3>PROJECT</h3><a href="https://github.com/tusharkantimahato7/Personal-Expense-Calculator" target="_blank" rel="noopener noreferrer">GitHub repository ↗</a><a href="https://github.com/tusharkantimahato7/Personal-Expense-Calculator#readme" target="_blank" rel="noopener noreferrer">Run the Flask app ↗</a></div><div><h3>A NOTE ON PRIVACY</h3><p>Stillbook syncs with Flask + SQLite when opened from /stillbook. On GitHub Pages, the Flask backend is not running and backend APIs are unavailable.</p><p class="notice-banner">GitHub Pages is static only. Run the Flask app locally or deploy the backend for persistent API writes.</p></div></div><div class="wrap footer-bottom"><span>© 2026 Stillbook</span><span>MADE FOR THE EVERYDAY ✳</span></div></footer>
+  <dialog id="expense-dialog"><form id="expense-form"><div class="dialog-head"><div><p class="overline">YOUR LEDGER</p><h2 id="expense-dialog-title">Add an expense</h2></div><button class="close-dialog" type="button" aria-label="Close">×</button></div><input id="expense-id" type="hidden"><label for="expense-title">What was it for?</label><input id="expense-title" maxlength="80" required placeholder="e.g. Morning coffee"><div class="form-row"><div><label for="expense-amount">Amount (₹)</label><input id="expense-amount" type="number" min="0.01" max="100000000" step="0.01" required placeholder="0.00"></div><div><label for="expense-date">Date</label><input id="expense-date" type="date" required></div></div><label for="expense-category">Category</label><select id="expense-category"><option>Food & drink</option><option>Shopping</option><option>Transport</option><option>Home</option><option>Health</option><option>Other</option></select><div class="dialog-actions"><button class="button ghost close-dialog" type="button">Cancel</button><button class="button light" type="submit">Save expense</button></div></form></dialog>
+  <dialog id="budget-dialog"><form id="budget-form"><div class="dialog-head"><div><p class="overline">MAKE A LITTLE PLAN</p><h2>Set your budget</h2></div><button class="close-dialog" type="button" aria-label="Close">×</button></div><p class="dialog-description">Choose an amount for the selected month. You can change it whenever you like.</p><label for="budget-input">Monthly budget (₹)</label><input id="budget-input" type="number" min="0" max="100000000" step="0.01" required placeholder="0.00"><div class="dialog-actions"><button class="button ghost close-dialog" type="button">Cancel</button><button class="button light" type="submit">Save budget</button></div></form></dialog>
+  <div id="announcement" class="sr-only" role="status" aria-live="polite"></div>
+</body>
 </html>
+
+
+
+
+
