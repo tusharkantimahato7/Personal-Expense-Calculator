@@ -1835,12 +1835,541 @@
     window.addEventListener('orientationchange', redrawOnResize, { passive: true });
   }
 
+  /* ========================================================================
+     LIVE FREQUENCY LEVEL GRAPH & EXACT 8-EMOTION STICKMAN (SIDE PANEL)
+     ======================================================================== */
+
+  const EMOTIONS = {
+    happy: {
+      label: 'HAPPINESS',
+      color: '#14f195',
+      secondary: '#14f195',
+      hz: '1.4 Hz · STEADY',
+      insight: 'Rewards good habits and steady budget rhythm.',
+      bodyCue: 'BODY CUE: Duchenne smile, relaxed forehead, open chest.',
+      gestureCue: 'GESTURE: Open palms facing up, light nodding, relaxed hands.',
+      freq: 1.4, amp: 14, jitter: 0.0, jagged: false, speed: 2.2,
+    },
+    surprise: {
+      label: 'SURPRISE',
+      color: '#14f195',
+      secondary: '#dfcdf5',
+      hz: '3.2 Hz · SPIKE BLIP',
+      insight: 'Grabs attention when an unexpected expense hits.',
+      bodyCue: 'BODY CUE: High curved brows, wide eyes, un-tensed jaw.',
+      gestureCue: 'GESTURE: Hands to cheeks, palms flashing outward, step back.',
+      freq: 2.8, amp: 24, jitter: 0.15, jagged: false, speed: 3.6,
+    },
+    anxiety: {
+      label: 'ANXIETY',
+      color: '#dfcdf5',
+      secondary: '#9945ff',
+      hz: '5.6 Hz · JITTER',
+      insight: 'Pushes you to plan ahead and stay cautious.',
+      bodyCue: 'BODY CUE: Rapid blinking, tight lips, shallow chest breath.',
+      gestureCue: 'GESTURE: Rubbing neck, wringing hands, tapping feet.',
+      freq: 5.2, amp: 16, jitter: 0.45, jagged: false, speed: 5.4,
+    },
+    anger: {
+      label: 'ANGER',
+      color: '#9945ff',
+      secondary: '#ff4d6d',
+      hz: '6.8 Hz · OVERSPEND',
+      insight: 'Burst of energy to set strict spending boundaries.',
+      bodyCue: 'BODY CUE: Brows pulled down, hard stare, tense jaw.',
+      gestureCue: 'GESTURE: Pointing fingers, hands on hips, sharp gestures.',
+      freq: 4.5, amp: 28, jitter: 0.3, jagged: true, speed: 6.2,
+    },
+    fear: {
+      label: 'FEAR',
+      color: '#ff4d6d',
+      secondary: '#ff4d6d',
+      hz: '8.4 Hz · CRITICAL',
+      insight: 'High alert to freeze non-essential spending.',
+      bodyCue: 'BODY CUE: Raised brows, lifted eyelids, horizontal lips.',
+      gestureCue: 'GESTURE: Hands raised defensively at chest, stepping back.',
+      freq: 7.4, amp: 22, jitter: 0.85, jagged: true, speed: 7.8,
+    },
+    disgust: {
+      label: 'DISGUST',
+      color: '#b892ff',
+      secondary: '#14f195',
+      hz: '2.9 Hz · RECOIL',
+      insight: 'Pulls you away from wasteful impulse habits.',
+      bodyCue: 'BODY CUE: Wrinkled nose, lifted cheeks, curled upper lip.',
+      gestureCue: 'GESTURE: Waving hand in dismissal, angling torso away.',
+      freq: 2.9, amp: 19, jitter: 0.4, jagged: false, speed: 3.0,
+    },
+    guilt: {
+      label: 'GUILT & SHAME',
+      color: '#8f7ab8',
+      secondary: '#dfcdf5',
+      hz: '1.1 Hz · DROOP',
+      insight: 'Nudges you to reset and adjust habits.',
+      bodyCue: 'BODY CUE: Downward gaze, tucked posture, tense neck.',
+      gestureCue: 'GESTURE: Hand behind neck, self-soothing arm cross.',
+      freq: 1.1, amp: 10, jitter: 0.05, jagged: false, speed: 1.4,
+    },
+    sad: {
+      label: 'SADNESS',
+      color: '#6b5b8c',
+      secondary: '#4c4355',
+      hz: '0.6 Hz · LOW DRAIN',
+      insight: 'Slows you down to review and recover.',
+      bodyCue: 'BODY CUE: Drooping eyelids, inner brows up, slumped torso.',
+      gestureCue: 'GESTURE: Touching face, hugging oneself, slow heavy hands.',
+      freq: 0.7, amp: 6, jitter: 0.02, jagged: false, speed: 0.9,
+    },
+  };
+
+  const behavioralState = {
+    selectedMode: 'auto',
+    time: 0.8,
+    isVisible: true,
+    lastTs: 0,
+    rafId: null,
+  };
+
+  function getBehavioralMetrics() {
+    const items = [...state.expenses]
+      .map((e) => ({
+        id: Number(e.id || 0),
+        amount: Number(e.amount || 0),
+        date: String(e.expense_date || ''),
+        impulse: /coffee|delivery|impulse|snack|fee|late/i.test(`${e.title || ''} ${e.notes || ''}`),
+      }))
+      .filter((e) => Number.isFinite(e.amount) && e.amount > 0)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+
+    const total = items.reduce((s, e) => s + e.amount, 0);
+    const effectiveBudget = state.budget > 0 ? state.budget : Math.max(30000, total * 1.45);
+    const ratio = total / Math.max(1, effectiveBudget);
+    const last = items[items.length - 1] || null;
+    const avg = total / Math.max(1, items.length);
+    return { items, total, effectiveBudget, ratio, last, avg };
+  }
+
+  function computeAutoEmotion() {
+    const { items, ratio, last, avg } = getBehavioralMetrics();
+    if (!items.length) return 'happy';
+    if (ratio >= 1.25) return 'sad';
+    if (ratio > 1.0) return 'fear';
+    if (last && last.impulse && ratio > 0.65) return 'disgust';
+    if (last && last.amount > avg * 1.9 && ratio > 0.75) return 'anger';
+    if (last && last.amount > avg * 1.75) return 'surprise';
+    if (ratio >= 0.9) return 'guilt';
+    if (ratio >= 0.7) return 'anxiety';
+    return 'happy';
+  }
+
+  function getActiveEmotionKey() {
+    return behavioralState.selectedMode === 'auto'
+      ? computeAutoEmotion()
+      : behavioralState.selectedMode;
+  }
+
+  function resizeWaveCanvasDPR(canvas) {
+    const stage = $('#frequency-canvas-stage');
+    const rect = typeof canvas.getBoundingClientRect === 'function'
+      ? canvas.getBoundingClientRect()
+      : { width: 0, height: 0 };
+    const cssW = Math.max(220, Math.round(rect.width || stage?.clientWidth || 360));
+    const cssH = Math.max(190, Math.round(rect.height || stage?.clientHeight || 224));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(cssW * dpr));
+    const h = Math.max(1, Math.floor(cssH * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    return { width: cssW, height: cssH, dpr };
+  }
+
+  // Exact user-provided 8-emotion stickman animation logic
+  function drawStickman(ctx, cx, baseY, emoKey, t, color) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+
+    // Subtle pose offsets per emotion
+    let bounceY = 0;
+    let leanX = 0;
+    let headTilt = 0;
+    let shakeX = 0;
+    let seated = false;
+
+    if (emoKey === 'happy') {
+      bounceY = -Math.abs(Math.sin(t * 4.2)) * 8;
+    } else if (emoKey === 'surprise') {
+      leanX = -6;
+      bounceY = -4;
+    } else if (emoKey === 'anxiety') {
+      shakeX = Math.sin(t * 14) * 1.6;
+    } else if (emoKey === 'anger') {
+      bounceY = Math.sin(t * 9) * 1.5;
+      leanX = 3;
+    } else if (emoKey === 'fear') {
+      shakeX = Math.sin(t * 28) * 2.8;
+      bounceY = Math.abs(Math.sin(t * 18)) * 2;
+    } else if (emoKey === 'disgust') {
+      leanX = -8;
+    } else if (emoKey === 'guilt') {
+      headTilt = 5;
+    } else if (emoKey === 'sad') {
+      seated = true;
+      bounceY = 18;
+    }
+
+    const hipX = cx + leanX * 0.4 + shakeX;
+    const hipY = baseY - 26 + bounceY;
+    const shoulderX = cx + leanX + shakeX;
+    const shoulderY = hipY - 26;
+    const headX = shoulderX + (emoKey === 'guilt' ? 4 : 0);
+    const headY = shoulderY - 14 + headTilt;
+
+    // Head
+    ctx.beginPath();
+    ctx.arc(headX, headY, 9.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Eyes / Expression
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 1.6;
+    if (emoKey === 'happy') {
+      ctx.beginPath();
+      ctx.arc(headX, headY + 1, 4.5, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+    } else if (emoKey === 'surprise') {
+      ctx.beginPath();
+      ctx.arc(headX - 3, headY - 1, 1.5, 0, Math.PI * 2);
+      ctx.arc(headX + 3, headY - 1, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Floating ! spark
+      ctx.font = '700 13px "IBM Plex Mono", monospace';
+      ctx.fillText('!', headX + 15, headY - 10 + Math.sin(t * 8) * 2);
+    } else if (emoKey === 'anger') {
+      ctx.beginPath();
+      ctx.moveTo(headX - 5, headY - 3); ctx.lineTo(headX - 1, headY - 1);
+      ctx.moveTo(headX + 5, headY - 3); ctx.lineTo(headX + 1, headY - 1);
+      ctx.stroke();
+    } else if (emoKey === 'sad' || emoKey === 'guilt') {
+      ctx.beginPath();
+      ctx.arc(headX, headY + 5, 3.5, 1.15 * Math.PI, 1.85 * Math.PI);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Torso
+    ctx.beginPath();
+    ctx.moveTo(shoulderX, shoulderY);
+    ctx.lineTo(hipX, hipY);
+    ctx.stroke();
+
+    // Arms
+    ctx.beginPath();
+    if (emoKey === 'happy') {
+      const wave = Math.sin(t * 6) * 4;
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 16, shoulderY - 14 + wave);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 16, shoulderY - 14 - wave);
+    } else if (emoKey === 'surprise') {
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 14, shoulderY - 8);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 14, shoulderY - 8);
+    } else if (emoKey === 'anxiety') {
+      // Hand on chin
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 10, shoulderY + 6);
+      ctx.lineTo(headX + 4, headY + 7);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 11, shoulderY + 18);
+    } else if (emoKey === 'anger') {
+      // Hands on hips
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 13, shoulderY + 13);
+      ctx.lineTo(hipX - 4, hipY);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 13, shoulderY + 13);
+      ctx.lineTo(hipX + 4, hipY);
+    } else if (emoKey === 'fear') {
+      // Hands raised alert
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 14, shoulderY - 10 + Math.sin(t * 24) * 2);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 14, shoulderY - 10 - Math.sin(t * 24) * 2);
+    } else if (emoKey === 'disgust') {
+      // Leaning back, hand pushing away
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 16, shoulderY - 4);
+      ctx.lineTo(shoulderX + 20, shoulderY - 10);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 10, shoulderY + 16);
+    } else if (emoKey === 'guilt') {
+      // Hand behind neck
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 11, shoulderY - 4);
+      ctx.lineTo(headX - 6, headY);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 9, shoulderY + 18);
+    } else {
+      // Sad slumped arms
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 9, hipY + 4);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 9, hipY + 4);
+    }
+    ctx.stroke();
+
+    // Legs
+    ctx.beginPath();
+    if (seated) {
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(hipX + 12, hipY + 6);
+      ctx.lineTo(hipX + 16, baseY);
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(hipX - 10, hipY + 8);
+      ctx.lineTo(hipX - 12, baseY);
+    } else {
+      const tap = emoKey === 'anxiety' ? Math.abs(Math.sin(t * 10)) * 4 : 0;
+      const kneeShake = emoKey === 'fear' ? Math.sin(t * 30) * 3 : 0;
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(hipX - 8 + kneeShake, hipY + 14);
+      ctx.lineTo(hipX - 11, baseY);
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(hipX + 8 - kneeShake, hipY + 14);
+      ctx.lineTo(hipX + 11, baseY - tap);
+    }
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawWaveformAndStickman() {
+    const waveCanvas = $('#waveform-stickman-canvas');
+    if (!waveCanvas) return;
+    const ctx = typeof waveCanvas.getContext === 'function' ? waveCanvas.getContext('2d') : null;
+    if (!ctx) return;
+
+    const { width, height, dpr } = resizeWaveCanvasDPR(waveCanvas);
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, width, height);
+
+    const emoKey = getActiveEmotionKey();
+    const emo = EMOTIONS[emoKey];
+    const { ratio } = getBehavioralMetrics();
+    const intensity = clamp(0.28 + ratio * 0.72, 0.28, 1.25);
+    const t = behavioralState.time;
+
+    // Baseline
+    const baseY = height - 30;
+    ctx.strokeStyle = 'rgba(236, 228, 253, 0.12)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(16, baseY);
+    ctx.lineTo(width - 16, baseY);
+    ctx.stroke();
+
+    // Live Frequency Level Visualizer (Multi-Bar Spectrum in #14f195 mint & #9945ff violet beside Stickman)
+    const specStartX = Math.max(106, width * 0.34);
+    const specEndX = width - 16;
+    const specWidth = Math.max(60, specEndX - specStartX);
+    const barCount = width < 340 ? 14 : 18;
+    const barGap = 4;
+    const barW = Math.max(3, (specWidth - barGap * (barCount - 1)) / barCount);
+    const maxBarH = Math.max(54, baseY - 38);
+
+    for (let i = 0; i < barCount; i += 1) {
+      const pct = i / Math.max(1, barCount - 1);
+      const envelope = 0.42 + 0.58 * Math.sin(pct * Math.PI);
+      const waveA = 0.5 + 0.5 * Math.sin(pct * Math.PI * 2.2 * emo.freq - t * (emo.speed * 1.15));
+      const waveB = 0.5 + 0.5 * Math.cos(pct * Math.PI * 4.1 + t * (emo.speed * 0.85));
+      const jitterTerm = emo.jitter > 0 ? Math.abs(Math.sin(i * 11.7 + t * 18)) * 0.25 * emo.jitter : 0;
+      const level = clamp((0.18 + (waveA * 0.52 + waveB * 0.3 + jitterTerm) * envelope) * intensity, 0.1, 1);
+      const bh = Math.max(6, level * maxBarH);
+      const bx = specStartX + i * (barW + barGap);
+      const by = baseY - bh;
+
+      if (typeof ctx.createLinearGradient === 'function') {
+        const barGrad = ctx.createLinearGradient(0, by, 0, baseY);
+        barGrad.addColorStop(0, level > 0.72 ? emo.color : '#14f195');
+        barGrad.addColorStop(0.58, 'rgba(153, 69, 255, 0.65)');
+        barGrad.addColorStop(1, 'rgba(153, 69, 255, 0.14)');
+        ctx.fillStyle = barGrad;
+      } else {
+        ctx.fillStyle = 'rgba(153, 69, 255, 0.55)';
+      }
+
+      rr(ctx, bx, by, barW, bh, 2.5);
+      ctx.fill();
+
+      // Crisp mint peak cap
+      ctx.fillStyle = level > 0.75 ? emo.color : '#14f195';
+      ctx.fillRect(bx, by - 2.5, barW, 2);
+    }
+
+    // Multi-harmonic Frequency Wave (exact reference oscillation formula)
+    const waveStartX = 16;
+    const waveEndX = width - 16;
+    const waveMidY = height * 0.58;
+
+    ctx.save();
+    if (typeof ctx.createLinearGradient === 'function') {
+      const grad = ctx.createLinearGradient(waveStartX, 0, waveEndX, 0);
+      grad.addColorStop(0, emo.color);
+      grad.addColorStop(0.55, emo.secondary);
+      grad.addColorStop(1, emo.color);
+      ctx.strokeStyle = grad;
+    } else {
+      ctx.strokeStyle = emo.color;
+    }
+
+    ctx.lineWidth = 2.4;
+    ctx.shadowColor = emo.color;
+    ctx.shadowBlur = (window.innerWidth || 1440) < 768 ? 6 : 12;
+    ctx.beginPath();
+
+    const steps = 110;
+    const dynamicAmp = emo.amp * clamp(0.75 + ratio * 0.45, 0.75, 1.35);
+    for (let i = 0; i <= steps; i += 1) {
+      const pct = i / steps;
+      const x = waveStartX + (waveEndX - waveStartX) * pct;
+      const env = Math.sin(pct * Math.PI);
+      let yOff =
+        Math.sin(pct * Math.PI * 2 * emo.freq - t * emo.speed) * dynamicAmp
+        + Math.sin(pct * Math.PI * 4 * emo.freq + t * emo.speed * 1.4) * (dynamicAmp * 0.35);
+
+      if (emo.jagged) {
+        yOff = Math.sign(yOff) * Math.pow(Math.abs(yOff / Math.max(1, dynamicAmp)), 0.65) * dynamicAmp;
+      }
+      if (emo.jitter > 0) {
+        yOff += Math.sin(i * 19.3 + t * 25) * dynamicAmp * 0.25 * emo.jitter;
+      }
+
+      const y = waveMidY + yOff * env;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Draw Exact Luminous Stickman on the left-center stage
+    drawStickman(ctx, Math.min(62, width * 0.2), baseY, emoKey, t, emo.color);
+
+    ctx.restore();
+  }
+
+  function updateBehavioralUI(resetToAuto = false) {
+    if (resetToAuto) {
+      behavioralState.selectedMode = 'auto';
+    }
+    const emoKey = getActiveEmotionKey();
+    const emo = EMOTIONS[emoKey];
+    const { ratio } = getBehavioralMetrics();
+    const pctLevel = Math.min(999, Math.round(ratio * 100));
+
+    const statusPill = $('#emotion-status-pill');
+    const statusDot = $('#emotion-dot');
+    const statusText = $('#emotion-status-text');
+    const waveHzLabel = $('#wave-hz-label');
+    const levelBadge = $('#freq-level-badge');
+    const insightEl = $('#emotion-insight');
+    const bodyCueEl = $('#emotion-body-cue');
+    const gestureCueEl = $('#emotion-gesture-cue');
+
+    if (statusText) statusText.textContent = `STATE: ${emo.label}`;
+    if (statusPill) {
+      statusPill.style.borderColor = emo.color;
+      statusPill.style.color = emo.color;
+    }
+    if (statusDot) statusDot.style.backgroundColor = emo.color;
+    if (waveHzLabel) waveHzLabel.textContent = emo.hz;
+    if (levelBadge) {
+      levelBadge.textContent = `LVL ${pctLevel}%`;
+      levelBadge.style.color = emo.color;
+    }
+    if (insightEl) insightEl.textContent = emo.insight;
+    if (bodyCueEl) bodyCueEl.textContent = emo.bodyCue;
+    if (gestureCueEl) gestureCueEl.textContent = emo.gestureCue;
+
+    $$('.emotion-pill').forEach((btn) => {
+      const isMatch = btn.dataset.emotion === behavioralState.selectedMode;
+      btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+      btn.classList.toggle('active', isMatch);
+      btn.style.borderColor = isMatch ? emo.color : '';
+      btn.style.color = isMatch ? emo.color : '';
+    });
+
+    if (reducedMotionQuery.matches) {
+      drawWaveformAndStickman();
+    }
+  }
+
+  function initBehavioralFrequency() {
+    const waveCanvas = $('#waveform-stickman-canvas');
+    const stage = $('#frequency-canvas-stage');
+    if (!waveCanvas) return;
+
+    $$('.emotion-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        behavioralState.selectedMode = btn.dataset.emotion || 'auto';
+        updateBehavioralUI(false);
+        drawWaveformAndStickman();
+      });
+    });
+
+    if ('IntersectionObserver' in window) {
+      const obs = new IntersectionObserver(
+        (entries) => {
+          behavioralState.isVisible = Boolean(entries[0]?.isIntersecting);
+        },
+        { threshold: 0.05 },
+      );
+      obs.observe(waveCanvas);
+    }
+
+    const redrawWave = () => drawWaveformAndStickman();
+    if (stage && typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(redrawWave);
+      ro.observe(stage);
+    }
+    window.addEventListener('resize', redrawWave, { passive: true });
+    window.addEventListener('orientationchange', redrawWave, { passive: true });
+
+    updateBehavioralUI(false);
+
+    if (reducedMotionQuery.matches) {
+      drawWaveformAndStickman();
+      return;
+    }
+
+    function tick(ts) {
+      behavioralState.rafId = requestAnimationFrame(tick);
+      if (!behavioralState.isVisible || document.hidden) return;
+      const dt = Math.min(0.05, (ts - behavioralState.lastTs) / 1000 || 0.016);
+      behavioralState.lastTs = ts;
+      behavioralState.time += dt;
+      drawWaveformAndStickman();
+    }
+
+    behavioralState.rafId = requestAnimationFrame(tick);
+  }
+
   function renderAll(forceComboReplay = false) {
     renderMetricsAndInsight();
     renderCategoryRail();
     renderExpenseList(true);
     renderBreakdown();
     renderComboChart(forceComboReplay);
+    updateBehavioralUI(forceComboReplay);
   }
 
   /* ========================================================================
@@ -2249,5 +2778,6 @@
   initRevealObserver();
   initHypeInteractions();
   initComboChart();
+  initBehavioralFrequency();
   init();
 })();

@@ -532,63 +532,109 @@
           </div>
         </div>
 
-        <!-- Motion Prompt #230 Canvas 2D Live Combo Chart (Bars + Cumulative Trend) -->
-        <div class="combo-telemetry-panel" id="spend-velocity" data-reveal aria-labelledby="combo-chart-title">
-          <div class="combo-panel-head">
-            <div class="combo-head-copy">
-              <p class="mono-kicker combo-kicker">
-                <span class="scan-dot" aria-hidden="true"></span>
-                TELEMETRY // LIVE SPEND VELOCITY
-              </p>
-              <h3 id="combo-chart-title" class="combo-title">Expense bars &amp; cumulative trend</h3>
-            </div>
-
-            <div class="combo-head-controls">
-              <div class="combo-mode-group" role="tablist" aria-label="Combo chart grouping">
-                <button id="combo-mode-recent" class="combo-mode-btn active" type="button" role="tab" aria-selected="true" data-combo-mode="recent">RECENT FLOW</button>
-                <button id="combo-mode-category" class="combo-mode-btn" type="button" role="tab" aria-selected="false" data-combo-mode="category">BY CATEGORY</button>
+        <!-- Side-by-Side Analytics Grid: Left Main Combo Graph (1.7fr) | Right Live Frequency Level & Stickman (1fr) -->
+        <div class="velocity-analytics-grid">
+          <!-- Left Panel: Motion Prompt #230 Canvas 2D Live Combo Chart (Bars + Cumulative Trend) -->
+          <div class="combo-telemetry-panel" id="spend-velocity" data-reveal aria-labelledby="combo-chart-title">
+            <div class="combo-panel-head">
+              <div class="combo-head-copy">
+                <p class="mono-kicker combo-kicker">
+                  <span class="scan-dot" aria-hidden="true"></span>
+                  TELEMETRY // LIVE SPEND VELOCITY
+                </p>
+                <h3 id="combo-chart-title" class="combo-title">Expense bars &amp; cumulative trend</h3>
               </div>
-              <button id="combo-replay-btn" class="btn-ghost-mono combo-replay-btn" type="button" title="Replay 2.5s combo chart animation">↻ REPLAY</button>
+
+              <div class="combo-head-controls">
+                <div class="combo-mode-group" role="tablist" aria-label="Combo chart grouping">
+                  <button id="combo-mode-recent" class="combo-mode-btn active" type="button" role="tab" aria-selected="true" data-combo-mode="recent">RECENT FLOW</button>
+                  <button id="combo-mode-category" class="combo-mode-btn" type="button" role="tab" aria-selected="false" data-combo-mode="category">BY CATEGORY</button>
+                </div>
+                <button id="combo-replay-btn" class="btn-ghost-mono combo-replay-btn" type="button" title="Replay 2.5s combo chart animation">↻ REPLAY</button>
+              </div>
+            </div>
+
+            <div class="combo-legend-strip">
+              <div class="combo-legend-items">
+                <span class="combo-legend-item">
+                  <span class="combo-swatch combo-swatch-bar" aria-hidden="true"></span>
+                  <span>EXPENSE BARS (₹)</span>
+                </span>
+                <span class="combo-legend-item">
+                  <span class="combo-swatch combo-swatch-line" aria-hidden="true"></span>
+                  <span>CUMULATIVE TREND</span>
+                </span>
+              </div>
+              <p id="combo-hover-readout" class="combo-readout" aria-live="polite">HOVER OR TAP ANY BAR TO INSPECT</p>
+            </div>
+
+            <div class="combo-canvas-stage" id="combo-canvas-stage">
+              <canvas id="expense-combo-canvas" class="combo-canvas" role="img" aria-label="Animated bar and cumulative spending trend chart reflecting active expenses"></canvas>
+              <div id="combo-empty-overlay" class="combo-empty-overlay" hidden>
+                <p class="mono-kicker">NO DATA IN VIEW</p>
+                <strong>Record an expense to ignite live bars &amp; trend</strong>
+                <span>Adding, editing, or deleting entries above automatically replays the spend velocity graph.</span>
+              </div>
+            </div>
+
+            <div class="combo-footer-bar">
+              <div class="combo-stat">
+                <span class="combo-stat-label">PEAK BAR</span>
+                <strong id="combo-peak-value" class="combo-stat-value">₹0.00</strong>
+              </div>
+              <div class="combo-stat">
+                <span class="combo-stat-label">CUMULATIVE SPEND</span>
+                <strong id="combo-total-value" class="combo-stat-value combo-stat-mint">₹0.00</strong>
+              </div>
+              <div class="combo-stat">
+                <span class="combo-stat-label">ACTIVE SLOTS</span>
+                <strong id="combo-slots-value" class="combo-stat-value">00</strong>
+              </div>
             </div>
           </div>
 
-          <div class="combo-legend-strip">
-            <div class="combo-legend-items">
-              <span class="combo-legend-item">
-                <span class="combo-swatch combo-swatch-bar" aria-hidden="true"></span>
-                <span>EXPENSE BARS (₹)</span>
+          <!-- Right Panel: Live Frequency Level Graph + Exact 8-Emotion Stickman -->
+          <article class="frequency-panel" id="behavioral-frequency" data-reveal data-reveal-delay="80" aria-labelledby="frequency-panel-title">
+            <header class="frequency-panel-head">
+              <div>
+                <p class="mono-kicker combo-kicker">
+                  <span class="scan-dot" aria-hidden="true"></span>
+                  PULSE // BEHAVIORAL FREQUENCY
+                </p>
+                <h3 id="frequency-panel-title" class="frequency-title">Live Frequency &amp; State</h3>
+              </div>
+              <span id="emotion-status-pill" class="emotion-status-pill">
+                <span id="emotion-dot" class="emotion-dot" aria-hidden="true"></span>
+                <span id="emotion-status-text">STATE: HAPPINESS</span>
               </span>
-              <span class="combo-legend-item">
-                <span class="combo-swatch combo-swatch-line" aria-hidden="true"></span>
-                <span>CUMULATIVE TREND</span>
-              </span>
-            </div>
-            <p id="combo-hover-readout" class="combo-readout" aria-live="polite">HOVER OR TAP ANY BAR TO INSPECT</p>
-          </div>
+            </header>
 
-          <div class="combo-canvas-stage" id="combo-canvas-stage">
-            <canvas id="expense-combo-canvas" class="combo-canvas" role="img" aria-label="Animated bar and cumulative spending trend chart reflecting active expenses"></canvas>
-            <div id="combo-empty-overlay" class="combo-empty-overlay" hidden>
-              <p class="mono-kicker">NO DATA IN VIEW</p>
-              <strong>Record an expense to ignite live bars &amp; trend</strong>
-              <span>Adding, editing, or deleting entries above automatically replays the spend velocity graph.</span>
+            <div class="frequency-canvas-stage" id="frequency-canvas-stage">
+              <canvas id="waveform-stickman-canvas" class="frequency-canvas" role="img" aria-label="Live spending frequency level meter and reactive emotion stickman"></canvas>
+              <div class="frequency-canvas-badges" aria-hidden="true">
+                <span id="wave-hz-label" class="frequency-hz-badge">1.4 Hz · STEADY</span>
+                <span id="freq-level-badge" class="frequency-level-badge">LVL 0%</span>
+              </div>
             </div>
-          </div>
 
-          <div class="combo-footer-bar">
-            <div class="combo-stat">
-              <span class="combo-stat-label">PEAK BAR</span>
-              <strong id="combo-peak-value" class="combo-stat-value">₹0.00</strong>
+            <div class="frequency-cues">
+              <p id="emotion-insight" class="frequency-insight">Rewards good habits and steady budget rhythm.</p>
+              <p id="emotion-body-cue" class="frequency-cue-line">BODY CUE: Duchenne smile, relaxed forehead, open chest.</p>
+              <p id="emotion-gesture-cue" class="frequency-cue-line">GESTURE: Open palms facing up, light nodding, relaxed hands.</p>
             </div>
-            <div class="combo-stat">
-              <span class="combo-stat-label">CUMULATIVE SPEND</span>
-              <strong id="combo-total-value" class="combo-stat-value combo-stat-mint">₹0.00</strong>
-            </div>
-            <div class="combo-stat">
-              <span class="combo-stat-label">ACTIVE SLOTS</span>
-              <strong id="combo-slots-value" class="combo-stat-value">00</strong>
-            </div>
-          </div>
+
+            <footer class="frequency-pills" aria-label="Emotion preview filters">
+              <button type="button" data-emotion="auto" aria-pressed="true" class="emotion-pill active">Auto</button>
+              <button type="button" data-emotion="happy" aria-pressed="false" class="emotion-pill">Happy</button>
+              <button type="button" data-emotion="surprise" aria-pressed="false" class="emotion-pill">Surprise</button>
+              <button type="button" data-emotion="anxiety" aria-pressed="false" class="emotion-pill">Anxiety</button>
+              <button type="button" data-emotion="anger" aria-pressed="false" class="emotion-pill">Anger</button>
+              <button type="button" data-emotion="fear" aria-pressed="false" class="emotion-pill">Fear</button>
+              <button type="button" data-emotion="disgust" aria-pressed="false" class="emotion-pill">Disgust</button>
+              <button type="button" data-emotion="guilt" aria-pressed="false" class="emotion-pill">Guilt</button>
+              <button type="button" data-emotion="sad" aria-pressed="false" class="emotion-pill">Sad</button>
+            </footer>
+          </article>
         </div>
       </div>
     </section>

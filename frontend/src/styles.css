@@ -1686,12 +1686,22 @@ html.motion-ready [data-reveal].is-revealed {
 }
 
 /* ==========================================================================
-   MOTION PROMPT #230: LIVE CANVAS 2D COMBO CHART (BAR + CUMULATIVE TREND)
+   SIDE-BY-SIDE ANALYTICS GRID: COMBO CHART (1.7fr) + FREQUENCY & STICKMAN (1fr)
    ========================================================================== */
+
+.velocity-analytics-grid {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
 
 .combo-telemetry-panel {
   position: relative;
-  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-tile);
   background:
@@ -1837,7 +1847,8 @@ html.motion-ready [data-reveal].is-revealed {
 .combo-canvas-stage {
   position: relative;
   width: 100%;
-  height: 296px;
+  flex: 1 1 auto;
+  min-height: 296px;
   padding: 12px 14px 8px;
   background: rgba(13, 12, 17, 0.72);
 }
@@ -1912,6 +1923,165 @@ html.motion-ready [data-reveal].is-revealed {
 
 .combo-stat-mint {
   color: var(--color-mint);
+}
+
+/* Right Panel: Live Frequency Level Graph + 8-Emotion Stickman */
+.frequency-panel {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 22px 22px 18px;
+  border: 1px solid rgba(236, 228, 253, 0.12);
+  border-radius: var(--radius-tile);
+  background:
+    radial-gradient(70% 60% at 86% 12%, rgba(20, 241, 149, 0.1), transparent 62%),
+    radial-gradient(64% 64% at 16% 88%, rgba(153, 69, 255, 0.13), transparent 64%),
+    #0d0c11;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  overflow: hidden;
+}
+
+.frequency-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.frequency-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--color-white);
+}
+
+.emotion-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid #14f195;
+  background: rgba(23, 21, 31, 0.85);
+  color: #14f195;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 150ms ease-out, border-color 150ms ease-out;
+}
+
+.emotion-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #14f195;
+  flex-shrink: 0;
+  transition: background-color 150ms ease-out;
+}
+
+.frequency-canvas-stage {
+  position: relative;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 224px;
+  border-radius: 10px;
+  border: 1px solid rgba(236, 228, 253, 0.1);
+  background: rgba(23, 21, 31, 0.68);
+  overflow: hidden;
+}
+
+.frequency-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.frequency-canvas-badges {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.frequency-hz-badge,
+.frequency-level-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: #b2a7bc;
+  font-variant-numeric: tabular-nums;
+}
+
+.frequency-level-badge {
+  color: var(--color-mint);
+}
+
+.frequency-cues {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.frequency-insight {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-white);
+}
+
+.frequency-cue-line {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+  letter-spacing: 0.03em;
+  color: var(--color-muted);
+}
+
+.frequency-pills {
+  padding-top: 12px;
+  border-top: 1px solid rgba(236, 228, 253, 0.1);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.emotion-pill {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(236, 228, 253, 0.14);
+  background: rgba(23, 21, 31, 0.72);
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  transition: color 150ms ease-out, border-color 150ms ease-out, background-color 150ms ease-out;
+}
+
+.emotion-pill:hover {
+  color: var(--color-white);
+  border-color: rgba(236, 228, 253, 0.3);
+}
+
+.emotion-pill.active {
+  background: rgba(30, 27, 41, 0.95);
 }
 
 /* ==========================================================================
@@ -2900,10 +3070,23 @@ html.motion-ready [data-reveal].is-revealed {
   .proof-enclosure,
   .terminal-panel,
   .combo-telemetry-panel,
+  .frequency-panel,
   .analytics-grid,
   .team-card {
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
+  }
+
+  .velocity-analytics-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .combo-canvas-stage {
+    min-height: 244px;
+  }
+
+  .frequency-canvas-stage {
+    min-height: 220px;
   }
 }
 
@@ -3012,6 +3195,10 @@ html.motion-ready [data-reveal].is-revealed {
   .combo-stat + .combo-stat {
     border-left: 0;
     border-top: 1px solid var(--color-rule);
+  }
+
+  .frequency-panel {
+    padding: 18px 16px 16px;
   }
 
   .field-span-2,

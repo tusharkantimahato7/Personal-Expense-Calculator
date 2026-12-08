@@ -13,6 +13,7 @@ import {
 import { Doughnut, Line } from 'react-chartjs-2';
 import { API_BASE_URL, api } from './api';
 import ComboExpenseChart from './ComboExpenseChart';
+import BehavioralFrequencyPanel from './BehavioralFrequencyPanel';
 
 ChartJS.register(
   ArcElement,
@@ -1438,11 +1439,18 @@ function App() {
               </div>
             </div>
 
-            <ComboExpenseChart
-              expenses={expenses}
-              budget={budgetValue}
-              animationTick={comboTick}
-            />
+            <div className="velocity-analytics-grid">
+              <ComboExpenseChart
+                expenses={expenses}
+                budget={budgetValue}
+                animationTick={comboTick}
+              />
+              <BehavioralFrequencyPanel
+                expenses={expenses}
+                budget={budgetValue}
+                animationTick={comboTick}
+              />
+            </div>
           </div>
         </section>
 
