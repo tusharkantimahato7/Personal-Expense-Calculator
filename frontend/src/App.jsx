@@ -14,6 +14,7 @@ import { Doughnut, Line } from 'react-chartjs-2';
 import { API_BASE_URL, api } from './api';
 import ComboExpenseChart from './ComboExpenseChart';
 import BehavioralFrequencyPanel from './BehavioralFrequencyPanel';
+import HorizontalTickerMarquee from './HorizontalTickerMarquee';
 
 ChartJS.register(
   ArcElement,
@@ -1059,6 +1060,8 @@ function App() {
             </aside>
           </div>
         </section>
+
+        <HorizontalTickerMarquee />
 
         <div className="container">
           {errorMessage ? (

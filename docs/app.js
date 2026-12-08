@@ -2760,6 +2760,60 @@
   });
 
   /* ========================================================================
+     GSAP SCROLLTRIGGER CONTINUOUS HORIZONTAL TICKER-TAPE FLOW
+     ======================================================================== */
+
+  function initHorizontalMarquee() {
+    const section = $('#spendbook-marquee');
+    const track = $('#spendbook-marquee-track');
+    const progressFill = $('#ticker-progress-fill');
+    if (!section || !track) return;
+
+    const gsapLib = window.gsap;
+    const stLib = window.ScrollTrigger;
+
+    if (reducedMotionQuery.matches || !gsapLib || !stLib) {
+      section.classList.add('is-static-fallback');
+      return;
+    }
+
+    gsapLib.registerPlugin(stLib);
+    if (typeof stLib.config === 'function') {
+      stLib.config({ ignoreMobileResize: true });
+    }
+
+    const getScrollDistance = () => Math.max(0, Math.ceil(track.scrollWidth - (window.innerWidth || 1280)));
+
+    gsapLib.to(track, {
+      x: () => -getScrollDistance(),
+      ease: 'none',
+      force3D: true,
+      scrollTrigger: {
+        trigger: section,
+        start: 'center center',
+        end: () => `+=${Math.max(1, getScrollDistance())}`,
+        pin: true,
+        scrub: 1,
+        anticipatePin: 1,
+        invalidateOnRefresh: true,
+        onUpdate: (self) => {
+          if (progressFill) {
+            setGpuTransform(progressFill, `scaleX(${self.progress.toFixed(4)})`);
+          }
+        },
+      },
+    });
+
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+      document.fonts.ready.then(() => {
+        if (typeof stLib.refresh === 'function') {
+          stLib.refresh();
+        }
+      });
+    }
+  }
+
+  /* ========================================================================
      BOOTSTRAP
      ======================================================================== */
 
@@ -2775,6 +2829,7 @@
   }
 
   initScrollMotion();
+  initHorizontalMarquee();
   initRevealObserver();
   initHypeInteractions();
   initComboChart();
