@@ -2760,57 +2760,64 @@
   });
 
   /* ========================================================================
-     GSAP SCROLLTRIGGER CONTINUOUS HORIZONTAL TICKER-TAPE FLOW
+     AUTO-PLAYING GSAP CONTINUOUS HORIZONTAL TICKER-TAPE FLOW (ON PAGE LOAD)
      ======================================================================== */
 
   function initHorizontalMarquee() {
     const section = $('#spendbook-marquee');
     const track = $('#spendbook-marquee-track');
-    const progressFill = $('#ticker-progress-fill');
     if (!section || !track) return;
 
-    const gsapLib = window.gsap;
-    const stLib = window.ScrollTrigger;
-
-    if (reducedMotionQuery.matches || !gsapLib || !stLib) {
+    if (reducedMotionQuery.matches) {
       section.classList.add('is-static-fallback');
       return;
     }
 
-    gsapLib.registerPlugin(stLib);
-    if (typeof stLib.config === 'function') {
-      stLib.config({ ignoreMobileResize: true });
+    const gsapLib = window.gsap;
+    if (!gsapLib) {
+      section.classList.add('is-css-fallback');
+      return;
     }
 
-    const getScrollDistance = () => Math.max(0, Math.ceil(track.scrollWidth - (window.innerWidth || 1280)));
+    // Smooth entrance reveal immediately when the page opens
+    gsapLib.fromTo(
+      section,
+      { opacity: 0, y: -10 },
+      { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out', force3D: true, clearProps: 'transform' },
+    );
 
-    gsapLib.to(track, {
-      x: () => -getScrollDistance(),
+    // Endless, seamless 60fps horizontal ticker-tape loop
+    const marqueeTween = gsapLib.to(track, {
+      xPercent: -50,
       ease: 'none',
+      repeat: -1,
+      duration: 22,
       force3D: true,
-      scrollTrigger: {
-        trigger: section,
-        start: 'center center',
-        end: () => `+=${Math.max(1, getScrollDistance())}`,
-        pin: true,
-        scrub: 1,
-        anticipatePin: 1,
-        invalidateOnRefresh: true,
-        onUpdate: (self) => {
-          if (progressFill) {
-            setGpuTransform(progressFill, `scaleX(${self.progress.toFixed(4)})`);
-          }
-        },
-      },
     });
 
-    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
-      document.fonts.ready.then(() => {
-        if (typeof stLib.refresh === 'function') {
-          stLib.refresh();
-        }
-      });
-    }
+    const pauseMarquee = () => {
+      gsapLib.to(marqueeTween, { timeScale: 0, duration: 0.35, ease: 'power2.out', overwrite: true });
+    };
+
+    const resumeMarquee = () => {
+      if (!document.hidden) {
+        gsapLib.to(marqueeTween, { timeScale: 1, duration: 0.45, ease: 'power2.inOut', overwrite: true });
+      }
+    };
+
+    section.addEventListener('pointerenter', pauseMarquee, { passive: true });
+    section.addEventListener('pointerleave', resumeMarquee, { passive: true });
+    section.addEventListener('touchstart', pauseMarquee, { passive: true });
+    section.addEventListener('touchend', resumeMarquee, { passive: true });
+    section.addEventListener('touchcancel', resumeMarquee, { passive: true });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (typeof marqueeTween.pause === 'function') marqueeTween.pause();
+      } else if (typeof marqueeTween.play === 'function') {
+        marqueeTween.play();
+      }
+    });
   }
 
   /* ========================================================================

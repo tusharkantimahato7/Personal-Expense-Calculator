@@ -933,6 +933,9 @@ function App() {
       </header>
 
       <main className="page-main">
+        {/* AUTO-PLAYING GSAP CONTINUOUS HORIZONTAL TICKER-TAPE TOP BANNER */}
+        <HorizontalTickerMarquee />
+
         {/* HERO & LIQUID LIGHT STAGE */}
         <section className="hero-stage">
           <div className="liquid-stage" aria-hidden="true">
@@ -1060,8 +1063,6 @@ function App() {
             </aside>
           </div>
         </section>
-
-        <HorizontalTickerMarquee />
 
         <div className="container">
           {errorMessage ? (

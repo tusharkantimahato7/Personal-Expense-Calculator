@@ -12,7 +12,6 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -135,6 +134,135 @@
   </header>
 
   <main id="top" class="page-main">
+    <!-- AUTO-PLAYING GSAP CONTINUOUS HORIZONTAL TICKER-TAPE TOP BANNER -->
+    <section class="ticker-marquee-section" id="spendbook-marquee" aria-label="Spendbook kinetic brand banner">
+      <div class="ticker-viewport">
+        <div id="spendbook-marquee-track" class="ticker-track">
+          <div class="ticker-group">
+            <span class="ticker-light">Introducing our</span>
+            <span class="ticker-med">Personal Calculator</span>
+
+            <!-- Inline Visual Punctuation 1: Luminous Curved Wave Ribbon -->
+            <svg class="ticker-svg ticker-svg-wave" viewBox="0 0 120 44" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="tickerWaveGrad1" x1="4" y1="22" x2="116" y2="22" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#9945ff"/>
+                  <stop offset="52%" stop-color="#dfcdf5"/>
+                  <stop offset="100%" stop-color="#14f195"/>
+                </linearGradient>
+              </defs>
+              <path d="M6 26C22 6 38 6 54 22C70 38 86 38 114 14" stroke="url(#tickerWaveGrad1)" stroke-width="3.2" stroke-linecap="round"/>
+              <path d="M12 33C28 15 44 15 60 28C76 40 92 38 114 22" stroke="#14f195" stroke-opacity="0.38" stroke-width="1.6" stroke-linecap="round"/>
+              <circle cx="6" cy="26" r="3.5" fill="#9945ff"/>
+              <circle cx="114" cy="14" r="4" fill="#14f195"/>
+            </svg>
+
+            <span class="ticker-light">now known as</span>
+            <span class="ticker-brand">Spendbook<sup class="ticker-mono-sup">LEDGER</sup></span>
+
+            <!-- Inline Visual Punctuation 2: Glowing ₹ Coin / Spark Badge -->
+            <svg class="ticker-svg ticker-svg-coin" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="tickerCoinRing1" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#14f195"/>
+                  <stop offset="55%" stop-color="#dfcdf5"/>
+                  <stop offset="100%" stop-color="#9945ff"/>
+                </linearGradient>
+              </defs>
+              <circle cx="32" cy="32" r="24" fill="rgba(13, 12, 17, 0.9)" stroke="url(#tickerCoinRing1)" stroke-width="2.2"/>
+              <circle cx="32" cy="32" r="18.5" stroke="rgba(236, 228, 253, 0.16)" stroke-width="1" stroke-dasharray="3 3"/>
+              <path d="M24 22H40M24 28.5H39M25 22C31.5 22 34.5 24.4 34.5 28.5C34.5 32.8 31 35 25 35L36.5 45" stroke="#14f195" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M53 10L54.8 14.2L59 16L54.8 17.8L53 22L51.2 17.8L47 16L51.2 14.2L53 10Z" fill="#9945ff"/>
+            </svg>
+
+            <span class="ticker-med">precision control</span>
+
+            <!-- Inline Visual Punctuation 3: Luminous Frequency Pulse Waveform -->
+            <svg class="ticker-svg ticker-svg-pulse" viewBox="0 0 132 48" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="tickerPulseGrad1" x1="4" y1="24" x2="128" y2="24" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#14f195"/>
+                  <stop offset="50%" stop-color="#9945ff"/>
+                  <stop offset="100%" stop-color="#14f195"/>
+                </linearGradient>
+              </defs>
+              <line x1="4" y1="24" x2="128" y2="24" stroke="rgba(236, 228, 253, 0.16)" stroke-width="1.2"/>
+              <path d="M6 24H26L34 12L44 38L56 8L68 40L80 16L90 30L98 24H126" stroke="url(#tickerPulseGrad1)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="56" cy="8" r="4.2" fill="#14f195" stroke="#0d0c11" stroke-width="1.8"/>
+              <circle cx="80" cy="16" r="3.8" fill="#9945ff" stroke="#0d0c11" stroke-width="1.6"/>
+            </svg>
+
+            <span class="ticker-light">over every <strong class="ticker-mint-word">rupee</strong> you spend.</span>
+
+            <span class="ticker-end-chip" aria-hidden="true">
+              <span class="ticker-diamond"></span>
+              SPENDBOOK // LIVE
+            </span>
+          </div>
+
+          <!-- Seamless Duplicate Track for Infinite xPercent: -50 Loop -->
+          <div class="ticker-group" aria-hidden="true">
+            <span class="ticker-light">Introducing our</span>
+            <span class="ticker-med">Personal Calculator</span>
+
+            <svg class="ticker-svg ticker-svg-wave" viewBox="0 0 120 44" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="tickerWaveGrad2" x1="4" y1="22" x2="116" y2="22" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#9945ff"/>
+                  <stop offset="52%" stop-color="#dfcdf5"/>
+                  <stop offset="100%" stop-color="#14f195"/>
+                </linearGradient>
+              </defs>
+              <path d="M6 26C22 6 38 6 54 22C70 38 86 38 114 14" stroke="url(#tickerWaveGrad2)" stroke-width="3.2" stroke-linecap="round"/>
+              <path d="M12 33C28 15 44 15 60 28C76 40 92 38 114 22" stroke="#14f195" stroke-opacity="0.38" stroke-width="1.6" stroke-linecap="round"/>
+              <circle cx="6" cy="26" r="3.5" fill="#9945ff"/>
+              <circle cx="114" cy="14" r="4" fill="#14f195"/>
+            </svg>
+
+            <span class="ticker-light">now known as</span>
+            <span class="ticker-brand">Spendbook<sup class="ticker-mono-sup">LEDGER</sup></span>
+
+            <svg class="ticker-svg ticker-svg-coin" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="tickerCoinRing2" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#14f195"/>
+                  <stop offset="55%" stop-color="#dfcdf5"/>
+                  <stop offset="100%" stop-color="#9945ff"/>
+                </linearGradient>
+              </defs>
+              <circle cx="32" cy="32" r="24" fill="rgba(13, 12, 17, 0.9)" stroke="url(#tickerCoinRing2)" stroke-width="2.2"/>
+              <circle cx="32" cy="32" r="18.5" stroke="rgba(236, 228, 253, 0.16)" stroke-width="1" stroke-dasharray="3 3"/>
+              <path d="M24 22H40M24 28.5H39M25 22C31.5 22 34.5 24.4 34.5 28.5C34.5 32.8 31 35 25 35L36.5 45" stroke="#14f195" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M53 10L54.8 14.2L59 16L54.8 17.8L53 22L51.2 17.8L47 16L51.2 14.2L53 10Z" fill="#9945ff"/>
+            </svg>
+
+            <span class="ticker-med">precision control</span>
+
+            <svg class="ticker-svg ticker-svg-pulse" viewBox="0 0 132 48" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="tickerPulseGrad2" x1="4" y1="24" x2="128" y2="24" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#14f195"/>
+                  <stop offset="50%" stop-color="#9945ff"/>
+                  <stop offset="100%" stop-color="#14f195"/>
+                </linearGradient>
+              </defs>
+              <line x1="4" y1="24" x2="128" y2="24" stroke="rgba(236, 228, 253, 0.16)" stroke-width="1.2"/>
+              <path d="M6 24H26L34 12L44 38L56 8L68 40L80 16L90 30L98 24H126" stroke="url(#tickerPulseGrad2)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="56" cy="8" r="4.2" fill="#14f195" stroke="#0d0c11" stroke-width="1.8"/>
+              <circle cx="80" cy="16" r="3.8" fill="#9945ff" stroke="#0d0c11" stroke-width="1.6"/>
+            </svg>
+
+            <span class="ticker-light">over every <strong class="ticker-mint-word">rupee</strong> you spend.</span>
+
+            <span class="ticker-end-chip" aria-hidden="true">
+              <span class="ticker-diamond"></span>
+              SPENDBOOK // LIVE
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- SECTION 1: HERO & LIQUID LIGHT STAGE -->
     <section class="hero-stage" aria-labelledby="hero-title">
       <div class="liquid-stage" aria-hidden="true">
@@ -251,81 +379,6 @@
             </button>
           </div>
         </aside>
-      </div>
-    </section>
-
-    <!-- GSAP SCROLLTRIGGER CONTINUOUS HORIZONTAL TICKER-TAPE FLOW -->
-    <section class="ticker-marquee-section" id="spendbook-marquee" aria-label="Spendbook brand manifesto marquee">
-      <div class="ticker-header-meta">
-        <span class="ticker-meta-kicker"><span class="scan-dot" aria-hidden="true"></span>SCROLL FLOW // TICKER TAPE</span>
-        <div class="ticker-progress-rail" aria-hidden="true">
-          <div id="ticker-progress-fill" class="ticker-progress-fill"></div>
-        </div>
-        <span class="ticker-meta-hint">SCROLL TO GLIDE →</span>
-      </div>
-
-      <div class="ticker-viewport">
-        <div id="spendbook-marquee-track" class="ticker-track">
-          <span class="ticker-light">Introducing our</span>
-          <span class="ticker-med">Personal Calculator</span>
-
-          <!-- Inline Visual Punctuation 1: Luminous Curved Wave Ribbon -->
-          <svg class="ticker-svg ticker-svg-wave" viewBox="0 0 120 44" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="tickerWaveGrad" x1="4" y1="22" x2="116" y2="22" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#9945ff"/>
-                <stop offset="52%" stop-color="#dfcdf5"/>
-                <stop offset="100%" stop-color="#14f195"/>
-              </linearGradient>
-            </defs>
-            <path d="M6 26C22 6 38 6 54 22C70 38 86 38 114 14" stroke="url(#tickerWaveGrad)" stroke-width="3.2" stroke-linecap="round"/>
-            <path d="M12 33C28 15 44 15 60 28C76 40 92 38 114 22" stroke="#14f195" stroke-opacity="0.38" stroke-width="1.6" stroke-linecap="round"/>
-            <circle cx="6" cy="26" r="3.5" fill="#9945ff"/>
-            <circle cx="114" cy="14" r="4" fill="#14f195"/>
-          </svg>
-
-          <span class="ticker-light">now known as</span>
-          <span class="ticker-brand">Spendbook<sup class="ticker-mono-sup">LEDGER</sup></span>
-
-          <!-- Inline Visual Punctuation 2: Glowing ₹ Coin / Spark Badge -->
-          <svg class="ticker-svg ticker-svg-coin" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="tickerCoinRing" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#14f195"/>
-                <stop offset="55%" stop-color="#dfcdf5"/>
-                <stop offset="100%" stop-color="#9945ff"/>
-              </linearGradient>
-            </defs>
-            <circle cx="32" cy="32" r="24" fill="rgba(13, 12, 17, 0.9)" stroke="url(#tickerCoinRing)" stroke-width="2.2"/>
-            <circle cx="32" cy="32" r="18.5" stroke="rgba(236, 228, 253, 0.16)" stroke-width="1" stroke-dasharray="3 3"/>
-            <path d="M24 22H40M24 28.5H39M25 22C31.5 22 34.5 24.4 34.5 28.5C34.5 32.8 31 35 25 35L36.5 45" stroke="#14f195" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M53 10L54.8 14.2L59 16L54.8 17.8L53 22L51.2 17.8L47 16L51.2 14.2L53 10Z" fill="#9945ff"/>
-          </svg>
-
-          <span class="ticker-med">precision control</span>
-
-          <!-- Inline Visual Punctuation 3: Luminous Frequency Pulse Waveform -->
-          <svg class="ticker-svg ticker-svg-pulse" viewBox="0 0 132 48" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="tickerPulseGrad" x1="4" y1="24" x2="128" y2="24" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#14f195"/>
-                <stop offset="50%" stop-color="#9945ff"/>
-                <stop offset="100%" stop-color="#14f195"/>
-              </linearGradient>
-            </defs>
-            <line x1="4" y1="24" x2="128" y2="24" stroke="rgba(236, 228, 253, 0.16)" stroke-width="1.2"/>
-            <path d="M6 24H26L34 12L44 38L56 8L68 40L80 16L90 30L98 24H126" stroke="url(#tickerPulseGrad)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="56" cy="8" r="4.2" fill="#14f195" stroke="#0d0c11" stroke-width="1.8"/>
-            <circle cx="80" cy="16" r="3.8" fill="#9945ff" stroke="#0d0c11" stroke-width="1.6"/>
-          </svg>
-
-          <span class="ticker-light">over every <strong class="ticker-mint-word">rupee</strong> you spend.</span>
-
-          <span class="ticker-end-chip" aria-hidden="true">
-            <span class="ticker-diamond"></span>
-            SPENDBOOK // LIVE
-          </span>
-        </div>
       </div>
     </section>
 
