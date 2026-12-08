@@ -33,11 +33,11 @@
 
 ## Pending Migration Plan (Not Executed)
 1. Keep backup file `instance/expenses.db.bak` as restore point.
-2. Read legacy `expenses.amount` and `budgets.amount` float values.
-3. Convert each legacy amount to paise using Decimal with half-up rounding to 2 decimals, then multiply by 100.
-4. Write converted paise values into INTEGER money columns inside one transaction.
-5. Recompute summary-check queries before/after migration to verify totals match expected rounded values.
-6. Only switch production schema/data permanently after explicit approval and verification.
+2. Run migration script on a COPY (`instance/expenses.migrated.db`) only.
+3. Rebuild tables (`expenses_new`, `budgets_new`) with INTEGER paise columns.
+4. Copy rows with Decimal half-up conversion, verify row counts and paise sums, then recreate indexes.
+5. Swap step (pending approval): replace production `instance/expenses.db` only after verification.
+6. Confirm `PRAGMA user_version = 1` and run full regression after swap.
 
 ### FAILED
 - None recorded
@@ -63,11 +63,11 @@
 - [x] Test strategy baseline confirmed (`pytest` + API smoke + manual UI regression).
 
 ## Next Action Queue (Priority Order)
-1. Finalize scope lock decision.
-2. Add Python dependency and testing scaffolding.
-3. Refactor monetary calculations to Decimal/paise in Flask backend.
-4. Implement missing features incrementally (date filtering, CSV, PDF) with verification after each phase.
-5. Run full regression and update docs.
+1. Review dry-run output on `instance/expenses.migrated.db` and approve production swap step.
+2. Swap migrated DB into production path only after explicit approval.
+3. Remove/gate legacy money fallback after production migration confirmation.
+4. Add max-amount cap validation and tests.
+5. Run full Flask API/UI regression and update docs.
 
 ## Change Log
 - 2026-12-08: Initial audit captured and status file created.
