@@ -33,6 +33,7 @@ const sidebarClose = document.getElementById("sidebarClose");
 
 let categoryChartInstance;
 let historyChartInstance;
+let expensesById = new Map();
 
 function currentMonth() {
   return new Date().toISOString().slice(0, 7);
@@ -48,16 +49,40 @@ function showToast(message) {
   window.setTimeout(() => toast.classList.remove("show"), 2200);
 }
 
+function getCsrfToken() {
+  const meta = document.querySelector('meta[name="csrf-token"]');
+  return meta ? meta.getAttribute("content") || "" : "";
+}
+
 async function apiRequest(path, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  const csrfToken = getCsrfToken();
+  const csrfHeaders =
+    csrfToken && ["POST", "PUT", "DELETE", "PATCH"].includes(method)
+      ? { "X-CSRF-Token": csrfToken }
+      : {};
+
   const response = await fetch(path, {
+    credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
+      ...csrfHeaders,
       ...(options.headers || {}),
     },
     ...options,
   });
 
-  const payload = await response.json();
+  if (response.status === 401) {
+    window.location.assign("/login");
+    throw new Error("Authentication required");
+  }
+
+  let payload = {};
+  const contentType = response.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) {
+    payload = await response.json();
+  }
+
   if (!response.ok) {
     throw new Error(payload.error || "Request failed");
   }
@@ -112,27 +137,55 @@ async function loadBudget() {
   budgetAmountInput.value = data.amount;
 }
 
-function rowMarkup(item) {
-  const amount = currencyFormatter.format(item.amount);
-  const notes = item.notes ? item.notes.replace(/</g, "&lt;") : "-";
-  const title = item.title.replace(/</g, "&lt;");
-  const category = item.category.replace(/</g, "&lt;");
+function createEmptyRow() {
+  const tr = document.createElement("tr");
+  const td = document.createElement("td");
+  td.colSpan = 6;
+  td.className = "muted-cell";
+  td.textContent = "No expenses found.";
+  tr.appendChild(td);
+  return tr;
+}
 
-  return `
-    <tr>
-      <td>${item.expense_date}</td>
-      <td>${title}</td>
-      <td>${category}</td>
-      <td>${amount}</td>
-      <td>${notes}</td>
-      <td>
-        <div class="table-actions">
-          <button data-action="edit" data-id="${item.id}">Edit</button>
-          <button data-action="delete" class="danger" data-id="${item.id}">Delete</button>
-        </div>
-      </td>
-    </tr>
-  `;
+function createExpenseRow(item) {
+  const tr = document.createElement("tr");
+
+  const dateTd = document.createElement("td");
+  dateTd.textContent = String(item.expense_date ?? "");
+
+  const titleTd = document.createElement("td");
+  titleTd.textContent = String(item.title ?? "");
+
+  const categoryTd = document.createElement("td");
+  categoryTd.textContent = String(item.category ?? "");
+
+  const amountTd = document.createElement("td");
+  amountTd.textContent = currencyFormatter.format(item.amount);
+
+  const notesTd = document.createElement("td");
+  notesTd.textContent = item.notes ? String(item.notes) : "-";
+
+  const actionsTd = document.createElement("td");
+  const actionsWrap = document.createElement("div");
+  actionsWrap.className = "table-actions";
+
+  const editBtn = document.createElement("button");
+  editBtn.type = "button";
+  editBtn.dataset.action = "edit";
+  editBtn.dataset.id = String(item.id);
+  editBtn.textContent = "Edit";
+
+  const deleteBtn = document.createElement("button");
+  deleteBtn.type = "button";
+  deleteBtn.className = "danger";
+  deleteBtn.dataset.action = "delete";
+  deleteBtn.dataset.id = String(item.id);
+  deleteBtn.textContent = "Delete";
+
+  actionsWrap.append(editBtn, deleteBtn);
+  actionsTd.appendChild(actionsWrap);
+  tr.append(dateTd, titleTd, categoryTd, amountTd, notesTd, actionsTd);
+  return tr;
 }
 
 async function loadExpenses() {
@@ -149,13 +202,15 @@ async function loadExpenses() {
   }
 
   const data = await apiRequest(`/api/expenses?${params.toString()}`);
+  expensesById = new Map(data.items.map((item) => [String(item.id), item]));
 
   if (data.items.length === 0) {
-    tableBody.innerHTML = '<tr><td colspan="6" class="muted-cell">No expenses found.</td></tr>';
+    tableBody.replaceChildren(createEmptyRow());
     return;
   }
 
-  tableBody.innerHTML = data.items.map((item) => rowMarkup(item)).join("");
+  const rows = data.items.map((item) => createExpenseRow(item));
+  tableBody.replaceChildren(...rows);
 }
 
 function loadCategoryChart(data) {
@@ -311,6 +366,19 @@ tableBody.addEventListener("click", async (event) => {
   }
 
   if (action === "edit") {
+    const cached = expensesById.get(String(id));
+    if (cached) {
+      expenseIdInput.value = String(cached.id);
+      document.getElementById("expenseDate").value = String(cached.expense_date ?? "");
+      document.getElementById("expenseTitle").value = String(cached.title ?? "");
+      document.getElementById("expenseCategory").value = String(cached.category ?? "");
+      document.getElementById("expenseAmount").value = String(cached.amount ?? "");
+      document.getElementById("expenseNotes").value = String(cached.notes ?? "");
+      expenseSubmitBtn.textContent = "Update Expense";
+      showToast("Editing selected expense");
+      return;
+    }
+
     const row = target.closest("tr");
     if (!row) {
       return;

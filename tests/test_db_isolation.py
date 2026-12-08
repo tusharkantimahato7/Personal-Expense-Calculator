@@ -17,7 +17,8 @@ def _sha256(path: Path) -> str:
 
 
 def test_tmp_db_isolation_keeps_prod_db_unchanged(client: FlaskClient) -> None:
-    before_hash = _sha256(PROD_DATABASE_PATH)
+    existed_before = PROD_DATABASE_PATH.exists()
+    before_hash = _sha256(PROD_DATABASE_PATH) if existed_before else None
 
     response = client.post(
         '/api/expenses',
@@ -32,12 +33,14 @@ def test_tmp_db_isolation_keeps_prod_db_unchanged(client: FlaskClient) -> None:
 
     assert response.status_code == 201
 
-    after_hash = _sha256(PROD_DATABASE_PATH)
-
-    print(f'prod_db_before_sha256={before_hash}')
-    print(f'prod_db_after_sha256={after_hash}')
-
-    assert before_hash == after_hash
+    if existed_before:
+        assert PROD_DATABASE_PATH.exists()
+        after_hash = _sha256(PROD_DATABASE_PATH)
+        print(f'prod_db_before_sha256={before_hash}')
+        print(f'prod_db_after_sha256={after_hash}')
+        assert before_hash == after_hash
+    else:
+        assert not PROD_DATABASE_PATH.exists()
 
 
 def test_db_helpers_use_runtime_database_path(monkeypatch, tmp_path: Path) -> None:

@@ -1,16 +1,31 @@
 from __future__ import annotations
 
+import hmac
 import os
+import re
+import secrets
 import sqlite3
+import time
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.exceptions import HTTPException
+from werkzeug.security import check_password_hash
 
 
 BASE_DIR = Path(__file__).resolve().parent
+
+if os.environ.get("LOAD_DOTENV", "1") != "0":
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv(BASE_DIR / ".env", override=False)
+    except ImportError:
+        pass
+
 DEFAULT_INSTANCE_DIR = BASE_DIR / "instance"
 DEFAULT_DATABASE_PATH = DEFAULT_INSTANCE_DIR / "expenses.db"
 INSTANCE_DIR = Path(os.environ.get("EXPENSE_INSTANCE_DIR", str(DEFAULT_INSTANCE_DIR)))
@@ -19,6 +34,93 @@ PAISE_MULTIPLIER = Decimal("100")
 MONEY_QUANTUM = Decimal("0.01")
 MAX_AMOUNT_RUPEES = Decimal("100000000.00")
 MAX_AMOUNT_PAISE = int((MAX_AMOUNT_RUPEES * PAISE_MULTIPLIER).to_integral_value(rounding=ROUND_HALF_UP))
+
+MAX_TITLE_LENGTH = 120
+MAX_CATEGORY_LENGTH = 60
+MAX_NOTES_LENGTH = 500
+MAX_QUERY_LENGTH = 120
+ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ISO_MONTH_RE = re.compile(r"^\d{4}-\d{2}$")
+
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_WINDOW_SECONDS = 60.0
+_FAILED_LOGINS: dict[str, list[float]] = {}
+
+WRITE_MAX_REQUESTS = 30
+WRITE_WINDOW_SECONDS = 60.0
+_WRITE_REQUESTS: dict[str, list[float]] = {}
+
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
+
+
+def is_production_env() -> bool:
+    return os.environ.get("APP_ENV", "").strip().lower() == "production"
+
+
+def get_configured_password_hash() -> str:
+    return os.environ.get("APP_PASSWORD_HASH", "").strip()
+
+
+def is_auth_enabled() -> bool:
+    return bool(get_configured_password_hash()) or is_production_env()
+
+
+def get_or_create_csrf_token() -> str:
+    token = session.get("csrf_token")
+    if not isinstance(token, str) or not token:
+        token = secrets.token_urlsafe(32)
+        session["csrf_token"] = token
+    return token
+
+
+def _client_ip() -> str:
+    return request.remote_addr or "unknown"
+
+
+def reset_login_rate_limits() -> None:
+    _FAILED_LOGINS.clear()
+
+
+def reset_write_rate_limits() -> None:
+    _WRITE_REQUESTS.clear()
+
+
+def _is_write_rate_limited(ip: str) -> bool:
+    now = time.monotonic()
+    recent = [ts for ts in _WRITE_REQUESTS.get(ip, []) if now - ts < WRITE_WINDOW_SECONDS]
+    if len(recent) >= WRITE_MAX_REQUESTS:
+        _WRITE_REQUESTS[ip] = recent
+        return True
+    recent.append(now)
+    _WRITE_REQUESTS[ip] = recent
+    return False
+
+
+def _is_login_rate_limited(ip: str) -> bool:
+    now = time.monotonic()
+    recent = [ts for ts in _FAILED_LOGINS.get(ip, []) if now - ts < LOGIN_WINDOW_SECONDS]
+    if recent:
+        _FAILED_LOGINS[ip] = recent
+    else:
+        _FAILED_LOGINS.pop(ip, None)
+    return len(recent) >= LOGIN_MAX_ATTEMPTS
+
+
+def _record_failed_login(ip: str) -> None:
+    now = time.monotonic()
+    recent = [ts for ts in _FAILED_LOGINS.get(ip, []) if now - ts < LOGIN_WINDOW_SECONDS]
+    recent.append(now)
+    _FAILED_LOGINS[ip] = recent
 
 
 def now_utc_iso() -> str:
@@ -44,7 +146,8 @@ def parse_money_to_paise(
     if not value.is_finite():
         return None, f"{field_label} must be a number"
 
-    if value.as_tuple().exponent < -2:
+    exponent = value.as_tuple().exponent
+    if isinstance(exponent, int) and exponent < -2:
         return None, f"{field_label} must have at most 2 decimal places"
 
     quantized = value.quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
@@ -71,12 +174,174 @@ def db_money_to_paise(raw_value: Any) -> int:
 def create_app() -> Flask:
     app = Flask(__name__, instance_path=str(INSTANCE_DIR), instance_relative_config=True)
     INSTANCE_DIR.mkdir(parents=True, exist_ok=True)
+    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    secret_key = os.environ.get("SECRET_KEY", "").strip()
+    password_hash = get_configured_password_hash()
+    production = is_production_env()
+
+    if production and (not secret_key or not password_hash):
+        raise RuntimeError(
+            "Production deployment requires both SECRET_KEY and APP_PASSWORD_HASH environment variables"
+        )
+    if password_hash and not secret_key:
+        raise RuntimeError("SECRET_KEY environment variable is required when APP_PASSWORD_HASH is set")
+
+    app.config.update(
+        SECRET_KEY=secret_key or secrets.token_hex(32),
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=production,
+    )
 
     init_db()
 
+    @app.before_request
+    def enforce_auth_and_csrf() -> Any:
+        app.config["SESSION_COOKIE_SECURE"] = is_production_env()
+
+        if request.endpoint in {"health", "static"}:
+            return None
+
+        if request.path.startswith("/api/") and request.method in {"POST", "PUT", "DELETE", "PATCH"}:
+            if _is_write_rate_limited(_client_ip()):
+                return jsonify({"error": "Too many write requests. Please slow down."}), 429
+
+        if not is_auth_enabled():
+            return None
+
+        if not get_configured_password_hash():
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Server authentication is not configured"}), 503
+            return Response("Server authentication is not configured.", status=503, mimetype="text/plain")
+
+        if request.endpoint in {"login_page", "login_submit"}:
+            return None
+
+        if not session.get("authenticated"):
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Authentication required"}), 401
+            return redirect(url_for("login_page"))
+
+        if request.method in {"POST", "PUT", "DELETE", "PATCH"}:
+            expected_token = session.get("csrf_token", "")
+            provided_token = (
+                request.headers.get("X-CSRF-Token")
+                or request.form.get("csrf_token")
+                or ""
+            )
+            if not expected_token or not provided_token or not hmac.compare_digest(expected_token, provided_token):
+                return jsonify({"error": "Invalid or missing CSRF token"}), 403
+
+        return None
+
+    @app.after_request
+    def apply_security_headers(response: Response) -> Response:
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+
+        if is_production_env() or request.is_secure:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+
+        if request.path.startswith("/api/") and request.path != "/api/health":
+            response.headers.setdefault("Cache-Control", "no-store")
+
+        return response
+
+    @app.errorhandler(404)
+    def handle_not_found(error: HTTPException) -> Any:
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Not found"}), 404
+        return Response("Not found", status=404, mimetype="text/plain")
+
+    @app.errorhandler(405)
+    def handle_method_not_allowed(error: HTTPException) -> Any:
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Method not allowed"}), 405
+        return Response("Method not allowed", status=405, mimetype="text/plain")
+
+    @app.errorhandler(Exception)
+    def handle_unexpected_error(error: Exception) -> Any:
+        if isinstance(error, HTTPException):
+            if request.path.startswith("/api/"):
+                return jsonify({"error": error.name}), error.code or 500
+            return Response(error.name, status=error.code or 500, mimetype="text/plain")
+        app.logger.exception("Unhandled application error")
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Internal server error"}), 500
+        return Response("Internal server error", status=500, mimetype="text/plain")
+
+    @app.get("/login")
+    def login_page() -> Any:
+        if not is_auth_enabled() or session.get("authenticated"):
+            return redirect(url_for("index"))
+        return render_template("login.html", csrf_token=get_or_create_csrf_token(), error=None)
+
+    @app.post("/login")
+    def login_submit() -> Any:
+        if not is_auth_enabled():
+            return redirect(url_for("index"))
+
+        ip = _client_ip()
+        if _is_login_rate_limited(ip):
+            message = "Too many login attempts. Please try again in a minute."
+            if request.is_json:
+                return jsonify({"error": message}), 429
+            return (
+                render_template("login.html", csrf_token=get_or_create_csrf_token(), error=message),
+                429,
+            )
+
+        expected_csrf = session.get("csrf_token", "")
+        provided_csrf = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token") or ""
+        if not expected_csrf or not provided_csrf or not hmac.compare_digest(expected_csrf, provided_csrf):
+            message = "Invalid or expired login session. Please try again."
+            if request.is_json:
+                return jsonify({"error": "Invalid or missing CSRF token"}), 403
+            return (
+                render_template("login.html", csrf_token=get_or_create_csrf_token(), error=message),
+                403,
+            )
+
+        if request.is_json:
+            body = request.get_json(silent=True)
+            password = str(body.get("password", "")) if isinstance(body, dict) else ""
+        else:
+            password = str(request.form.get("password", ""))
+
+        configured_hash = get_configured_password_hash()
+        if password and configured_hash and check_password_hash(configured_hash, password):
+            _FAILED_LOGINS.pop(ip, None)
+            session.clear()
+            session["authenticated"] = True
+            csrf_token = get_or_create_csrf_token()
+            if request.is_json:
+                return jsonify({"message": "Logged in", "csrf_token": csrf_token})
+            return redirect(url_for("index"))
+
+        _record_failed_login(ip)
+        message = "Invalid password"
+        if request.is_json:
+            return jsonify({"error": message}), 401
+        return render_template("login.html", csrf_token=get_or_create_csrf_token(), error=message), 401
+
+    @app.post("/logout")
+    def logout_submit() -> Any:
+        session.clear()
+        if request.is_json or request.path.startswith("/api/"):
+            return jsonify({"message": "Logged out"})
+        return redirect(url_for("login_page"))
+
     @app.get("/")
     def index() -> str:
-        return render_template("index.html")
+        return render_template(
+            "index.html",
+            csrf_token=get_or_create_csrf_token(),
+            auth_enabled=is_auth_enabled(),
+        )
 
     @app.get("/api/health")
     def health() -> Any:
@@ -96,6 +361,11 @@ def create_app() -> Flask:
         start = request.args.get("start")
         end = request.args.get("end")
 
+        if category and len(category.strip()) > MAX_CATEGORY_LENGTH:
+            return jsonify({"error": f"Category filter must be {MAX_CATEGORY_LENGTH} characters or fewer"}), 400
+        if query_text and len(query_text.strip()) > MAX_QUERY_LENGTH:
+            return jsonify({"error": f"Search query must be {MAX_QUERY_LENGTH} characters or fewer"}), 400
+
         parsed_filters, filter_error = parse_expense_list_filters(month=month, start=start, end=end)
         if filter_error:
             return jsonify({"error": filter_error}), 400
@@ -111,7 +381,10 @@ def create_app() -> Flask:
 
     @app.post("/api/expenses")
     def create_expense() -> Any:
-        payload = request.get_json(silent=True) or {}
+        raw_payload = request.get_json(silent=True)
+        payload = {} if raw_payload is None else raw_payload
+        if not isinstance(payload, dict):
+            return jsonify({"error": "JSON payload must be an object"}), 400
         validated = validate_expense_payload(payload)
         if "error" in validated:
             return jsonify({"error": validated["error"]}), 400
@@ -137,7 +410,10 @@ def create_app() -> Flask:
 
     @app.put("/api/expenses/<int:expense_id>")
     def update_expense(expense_id: int) -> Any:
-        payload = request.get_json(silent=True) or {}
+        raw_payload = request.get_json(silent=True)
+        payload = {} if raw_payload is None else raw_payload
+        if not isinstance(payload, dict):
+            return jsonify({"error": "JSON payload must be an object"}), 400
         validated = validate_expense_payload(payload)
         if "error" in validated:
             return jsonify({"error": validated["error"]}), 400
@@ -184,16 +460,31 @@ def create_app() -> Flask:
 
     @app.post("/api/budget")
     def save_budget() -> Any:
-        payload = request.get_json(silent=True) or {}
-        month = sanitize_month(payload.get("month"))
+        raw_payload = request.get_json(silent=True)
+        payload = {} if raw_payload is None else raw_payload
+        if not isinstance(payload, dict):
+            return jsonify({"error": "JSON payload must be an object"}), 400
+
+        raw_month = payload.get("month")
+        if raw_month is not None and str(raw_month).strip() != "":
+            candidate_month = str(raw_month).strip()
+            if not ISO_MONTH_RE.match(candidate_month):
+                return jsonify({"error": "Month must be in YYYY-MM format"}), 400
+            try:
+                datetime.strptime(candidate_month, "%Y-%m")
+            except ValueError:
+                return jsonify({"error": "Month must be in YYYY-MM format"}), 400
+            month = candidate_month
+        else:
+            month = sanitize_month(None)
 
         budget_paise, error = parse_money_to_paise(
             payload.get("amount"),
             field_label="Budget amount",
             allow_zero=True,
         )
-        if error:
-            return jsonify({"error": error}), 400
+        if error or budget_paise is None:
+            return jsonify({"error": error or "Invalid budget amount"}), 400
 
         set_budget_for_month(month, budget_paise)
         return jsonify({"message": "Budget saved", "month": month, "amount": paise_to_amount(budget_paise)})
@@ -224,8 +515,10 @@ def create_app() -> Flask:
 
 
 def get_db_connection() -> sqlite3.Connection:
-    connection = sqlite3.connect(DATABASE_PATH)
+    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(DATABASE_PATH, timeout=5.0)
     connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA busy_timeout = 5000")
     return connection
 
 
@@ -274,12 +567,14 @@ def init_db() -> None:
 
 
 def sanitize_month(raw_month: str | None) -> str:
-    if raw_month:
-        try:
-            datetime.strptime(raw_month, "%Y-%m")
-            return raw_month
-        except ValueError:
-            pass
+    if isinstance(raw_month, str):
+        candidate = raw_month.strip()
+        if ISO_MONTH_RE.match(candidate):
+            try:
+                datetime.strptime(candidate, "%Y-%m")
+                return candidate
+            except ValueError:
+                pass
     return date.today().strftime("%Y-%m")
 
 
@@ -303,13 +598,25 @@ def parse_expense_list_filters(
     start_date_obj: date | None = None
     end_date_obj: date | None = None
 
+    if normalized_month:
+        if not ISO_MONTH_RE.match(normalized_month):
+            return {}, "Month must be in YYYY-MM format"
+        try:
+            datetime.strptime(normalized_month, "%Y-%m")
+        except ValueError:
+            return {}, "Month must be in YYYY-MM format"
+
     if normalized_start:
+        if not ISO_DATE_RE.match(normalized_start):
+            return {}, "Start date must be in YYYY-MM-DD format"
         try:
             start_date_obj = datetime.strptime(normalized_start, "%Y-%m-%d").date()
         except ValueError:
             return {}, "Start date must be in YYYY-MM-DD format"
 
     if normalized_end:
+        if not ISO_DATE_RE.match(normalized_end):
+            return {}, "End date must be in YYYY-MM-DD format"
         try:
             end_date_obj = datetime.strptime(normalized_end, "%Y-%m-%d").date()
         except ValueError:
@@ -326,6 +633,9 @@ def parse_expense_list_filters(
 
 
 def validate_expense_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        return {"error": "JSON payload must be an object"}
+
     title = str(payload.get("title", "")).strip()
     category = str(payload.get("category", "")).strip()
     notes = str(payload.get("notes", "")).strip()
@@ -333,8 +643,14 @@ def validate_expense_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
     if not title:
         return {"error": "Title is required"}
+    if len(title) > MAX_TITLE_LENGTH:
+        return {"error": f"Title must be {MAX_TITLE_LENGTH} characters or fewer"}
     if not category:
         return {"error": "Category is required"}
+    if len(category) > MAX_CATEGORY_LENGTH:
+        return {"error": f"Category must be {MAX_CATEGORY_LENGTH} characters or fewer"}
+    if len(notes) > MAX_NOTES_LENGTH:
+        return {"error": f"Notes must be {MAX_NOTES_LENGTH} characters or fewer"}
 
     amount_paise, amount_error = parse_money_to_paise(
         payload.get("amount"),
@@ -346,6 +662,9 @@ def validate_expense_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
     if not expense_date:
         expense_date = date.today().isoformat()
+
+    if not ISO_DATE_RE.match(expense_date):
+        return {"error": "Expense date must be in YYYY-MM-DD format"}
 
     try:
         datetime.strptime(expense_date, "%Y-%m-%d")
@@ -551,7 +870,9 @@ app = create_app()
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    debug_enabled = os.environ.get("FLASK_DEBUG", "0") == "1" and not is_production_env()
+    port = int(os.environ.get("PORT", "5000"))
+    app.run(host="127.0.0.1", port=port, debug=debug_enabled)
 
 
 

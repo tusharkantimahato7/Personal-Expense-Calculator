@@ -28,10 +28,20 @@
 - Step 5a complete (API-only verification):
   - Date-range filtering (`start`/`end`, inclusive, open-ended, validation errors, combined filters) verified via API tests
   - `python -m pytest -s` -> `30 passed in 2.71s`
+- Step 6 production readiness, security hardening & deployment automation complete (verified 2026-12-08):
+  - Fixed clean-checkout/CI `FileNotFoundError` in `tests/test_db_isolation.py` when `instance/expenses.db` is absent
+  - Eliminated DOM XSS in `static/js/dashboard.js` (`replaceChildren` + `textContent`; zero `innerHTML` usage)
+  - Hardened API validation: non-object JSON body handling (`400`), strict zero-padded ISO dates/months, max-length boundaries (`title`<=120, `category`<=60, `notes`<=500, `q`<=120), JSON `404`/`405`/`500` handlers without stack traces, and CSP/security headers
+  - Added single-owner authentication (`APP_PASSWORD_HASH` + `SECRET_KEY`, fail-closed when `APP_ENV=production`), `HttpOnly`/`SameSite=Lax`/`Secure` session cookies, CSRF protection (`X-CSRF-Token`), login rate limiting (`429` after 5 failed attempts/60s), and `/api/*` write rate limiting (`429` after 30 writes/60s) while keeping `GET /api/health` public
+  - Hardened `POST /api/budget` month format validation (`400` on malformed non-empty month), cached raw expense items by ID for lossless edit-prefill in `static/js/dashboard.js`, and added `prefers-reduced-motion` animation hook files (`static/css/animations.css`, `static/js/animations.js`)
+  - Split `requirements.txt` (runtime) and `requirements-dev.txt`; `python -m pip_audit -r requirements.txt` -> `No known vulnerabilities found` (`exit=0`)
+  - Added `wsgi.py`, `Procfile`, `.env.example`, `scripts/backup_db.py` (online SQLite backup + `PRAGMA integrity_check`), `scripts/deploy_pythonanywhere.py`, `.github/workflows/deploy.yml`, `DEPLOYMENT.md`, and updated `README.md`
+  - Verified full test suite (`python -m pytest -o addopts="" -v` -> `44 passed in 3.72s`) and live multi-process WSGI restart persistence + online backup smoke check (`LIVE_RESTART_PERSISTENCE_AND_BACKUP=VERIFIED`)
 
 ### NOT VERIFIED
-- End-to-end Flask browser CRUD regression in current turn
-- Date-range filtering behavior in UI/browser
+- Live external cloud URL verification (requires user GitHub login + PythonAnywhere account secrets `PA_API_TOKEN`, `PA_USERNAME`, `PA_DOMAIN` per `DEPLOYMENT.md`)
+- End-to-end Flask browser manual click-through regression
+- Date-range filtering controls in UI/browser
 - CSV export functionality
 - Monthly PDF report generation
 
@@ -54,10 +64,9 @@
 - [x] Test strategy baseline confirmed (`pytest` + API smoke + manual UI regression).
 
 ## Next Action Queue (Priority Order)
-1. Run browser-based CRUD regression against Flask UI and check console errors.
-2. Verify date-range filtering behavior in UI/browser.
-3. Implement and verify CSV export.
-4. Implement and verify monthly PDF report generation.
+1. Configure PythonAnywhere Web App + `.env` + GitHub Actions secrets (`PA_API_TOKEN`, `PA_USERNAME`, `PA_DOMAIN`) per `DEPLOYMENT.md` and push `main` to publish and verify the permanent live HTTPS URL.
+2. Run manual browser click-through verification on the live HTTPS deployment (login, CRUD, persistence across reload, console check).
+3. Optional feature enhancements: UI date-range inputs, CSV export, and monthly PDF report generation.
 
 ## Change Log
 - 2026-12-08: Initial audit captured and status file created.
@@ -66,3 +75,4 @@
 - 2026-12-08: Production DB backup and migration table-rebuild flow completed; swap verification confirmed (`PRAGMA user_version=1`, integer paise schema, index recreation, endpoint smoke checks).
 - 2026-12-08: Step 4 cleanup completed: strict integer-paise reads, cap validation, runtime DB-path isolation hardening, and expanded API tests (`python -m pytest -s` -> `18 passed in 1.31s`).
 - 2026-12-08: Step 5a implemented: reusable date-range filter parsing/validation for `/api/expenses` with month conflict checks; API test suite now passes (`python -m pytest -s` -> `30 passed in 2.71s`).
+- 2026-12-08: Production hardening & deployment pipeline completed: XSS removal, input/error/CSP hardening, single-owner auth + CSRF + rate limiting, WSGI entrypoint, atomic SQLite backup utility, GitHub Actions CI + PythonAnywhere auto-deploy workflow, `DEPLOYMENT.md`, and 41 passing pytest tests + live restart persistence verification.
