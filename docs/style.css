@@ -1922,6 +1922,239 @@ html.motion-ready [data-reveal].is-revealed {
 }
 
 /* ==========================================================================
+   MOTION PROMPT #230: LIVE CANVAS 2D COMBO CHART (BAR + CUMULATIVE TREND)
+   ========================================================================== */
+
+.combo-telemetry-panel {
+  position: relative;
+  margin-top: 24px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-tile);
+  background:
+    radial-gradient(58% 68% at 14% 12%, rgba(153, 69, 255, 0.12), transparent 64%),
+    radial-gradient(52% 64% at 88% 88%, rgba(20, 241, 149, 0.09), transparent 62%),
+    rgba(13, 12, 17, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  overflow: hidden;
+}
+
+.combo-panel-head {
+  padding: 24px 28px 18px;
+  border-bottom: 1px solid var(--color-rule);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.combo-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--color-scan-mint);
+}
+
+.combo-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--color-white);
+}
+
+.combo-head-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.combo-mode-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-rule);
+  background: rgba(0, 0, 0, 0.48);
+}
+
+.combo-mode-btn {
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  transition: background var(--ease-fast), color var(--ease-fast), box-shadow var(--ease-fast);
+}
+
+.combo-mode-btn:hover {
+  color: var(--color-white);
+}
+
+.combo-mode-btn.active {
+  background: rgba(153, 69, 255, 0.24);
+  color: var(--color-white);
+  box-shadow: inset 0 0 0 1px rgba(153, 69, 255, 0.55);
+}
+
+.combo-replay-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+}
+
+.combo-legend-strip {
+  padding: 12px 28px;
+  border-bottom: 1px solid var(--color-rule);
+  background: rgba(0, 0, 0, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.combo-legend-items {
+  display: inline-flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.combo-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--color-muted);
+}
+
+.combo-swatch {
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.combo-swatch-bar {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: rgba(153, 69, 255, 0.65);
+  border: 1px solid rgba(171, 102, 255, 0.9);
+}
+
+.combo-swatch-line {
+  width: 18px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--color-mint);
+  box-shadow: 0 0 8px rgba(20, 241, 149, 0.65);
+}
+
+.combo-readout {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--color-lavender);
+  font-variant-numeric: tabular-nums;
+}
+
+.combo-canvas-stage {
+  position: relative;
+  width: 100%;
+  height: 296px;
+  padding: 12px 14px 8px;
+  background: rgba(13, 12, 17, 0.72);
+}
+
+.combo-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.combo-empty-overlay {
+  position: absolute;
+  inset: 0;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  background: rgba(13, 12, 17, 0.68);
+}
+
+.combo-empty-overlay[hidden] {
+  display: none;
+}
+
+.combo-empty-overlay strong {
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--color-white);
+}
+
+.combo-empty-overlay span {
+  max-width: 380px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-muted);
+}
+
+.combo-footer-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--color-rule);
+  background: rgba(0, 0, 0, 0.34);
+}
+
+.combo-stat {
+  padding: 14px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.combo-stat + .combo-stat {
+  border-left: 1px solid var(--color-rule);
+}
+
+.combo-stat-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--color-label-text);
+}
+
+.combo-stat-value {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--color-white);
+  font-variant-numeric: tabular-nums;
+}
+
+.combo-stat-mint {
+  color: var(--color-mint);
+}
+
+/* ==========================================================================
    SECTION 4: EDITORIAL CATEGORY BREAKDOWN
    ========================================================================== */
 
@@ -3154,6 +3387,7 @@ html.motion-ready [data-reveal].is-revealed {
 
   .proof-enclosure,
   .terminal-panel,
+  .combo-telemetry-panel,
   .editorial-feature,
   .team-card {
     backdrop-filter: blur(8px);
@@ -3273,6 +3507,44 @@ html.motion-ready [data-reveal].is-revealed {
 
   .editorial-form-panel {
     padding: 20px;
+  }
+
+  .combo-panel-head {
+    padding: 18px 18px 16px;
+  }
+
+  .combo-title {
+    font-size: 20px;
+  }
+
+  .combo-head-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .combo-legend-strip {
+    padding: 12px 18px;
+  }
+
+  .combo-canvas-stage {
+    height: 244px;
+    padding: 8px 6px 6px;
+  }
+
+  .combo-footer-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .combo-stat {
+    padding: 12px 18px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .combo-stat + .combo-stat {
+    border-left: 0;
+    border-top: 1px solid var(--color-rule);
   }
 
   .form-grid {

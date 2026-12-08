@@ -774,8 +774,9 @@
       setSyncBadge('LOCAL VAULT', 'ok');
     }
 
+    const wasReady = state.ready;
     state.ready = true;
-    renderAll();
+    renderAll(wasReady);
   }
 
   async function saveExpenseRecord(id, payload) {
@@ -1030,7 +1031,7 @@
     });
   }
 
-  function renderExpenseList() {
+  function renderExpenseList(skipCombo = false) {
     const container = $('#expense-list');
     container.replaceChildren();
 
@@ -1073,6 +1074,7 @@
 
       empty.append(heading, desc, cta);
       container.append(empty);
+      if (!skipCombo) renderComboChart(false);
       return;
     }
 
@@ -1164,6 +1166,7 @@
       observeRevealElement(row, Math.min(180, index * 30));
     });
     sweepVisibleReveals();
+    if (!skipCombo) renderComboChart(false);
   }
 
   function renderBreakdown() {
@@ -1246,11 +1249,598 @@
     });
   }
 
-  function renderAll() {
+  /* ========================================================================
+     MOTION PROMPT #230: CANVAS 2D LIVE COMBO CHART (BAR + CUMULATIVE TREND)
+     ======================================================================== */
+
+  const COMBO_DURATION = 2.5;
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, x) => a + (b - a) * x;
+  const P = (t, a, b) => clamp((t - a) / (b - a));
+  const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+  const easeOutBack = (x) => {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  };
+
+  function rr(k, x, y, w, h, r) {
+    k.beginPath();
+    if (typeof k.roundRect === 'function') {
+      k.roundRect(x, y, w, h, r);
+      return;
+    }
+    const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+    k.moveTo(x + rad, y);
+    k.lineTo(x + w - rad, y);
+    k.quadraticCurveTo(x + w, y, x + w, y + rad);
+    k.lineTo(x + w, y + h - rad);
+    k.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    k.lineTo(x + rad, y + h);
+    k.quadraticCurveTo(x, y + h, x, y + h - rad);
+    k.lineTo(x, y + rad);
+    k.quadraticCurveTo(x, y, x + rad, y);
+    k.closePath();
+  }
+
+  function seg(k, x0, y0, x1, y1, col, lw = 2.5) {
+    k.strokeStyle = col;
+    k.lineWidth = lw;
+    k.lineCap = 'round';
+    k.beginPath();
+    k.moveTo(x0, y0);
+    k.lineTo(x1, y1);
+    k.stroke();
+  }
+
+  function dot(k, x, y, r, col) {
+    if (r <= 0.05) return;
+    k.fillStyle = col;
+    k.beginPath();
+    k.arc(x, y, r, 0, Math.PI * 2);
+    k.fill();
+  }
+
+  function formatAxisRupee(value) {
+    const num = Number(value || 0);
+    if (!Number.isFinite(num) || num <= 0) return '₹0';
+    if (num >= 10000000) return `₹${(num / 10000000).toFixed(1)}Cr`;
+    if (num >= 100000) return `₹${(num / 100000).toFixed(1)}L`;
+    if (num >= 1000) return `₹${(num / 1000).toFixed(num >= 10000 ? 0 : 1)}k`;
+    return `₹${Math.round(num)}`;
+  }
+
+  function shortenSlotLabel(text, maxLen = 8) {
+    const clean = String(text || '').trim();
+    if (!clean) return '—';
+    if (clean.length <= maxLen) return clean;
+    return `${clean.slice(0, Math.max(1, maxLen - 1))}…`;
+  }
+
+  // CB = bar % heights from expenses, CL = cumulative/trend % heights
+  function combo(k, w, h, u, CB, CL, meta = {}) {
+    k.clearRect(0, 0, w, h);
+    const isNarrow = w < 520;
+    const floor = h - 32;
+    const top = 22;
+    const sc = (floor - top) / 100;
+    const x0 = isNarrow ? 48 : 64;
+    const x1 = w - (isNarrow ? 48 : 64);
+
+    // Grid lines (Solana lavender hairline rgba(236,228,253,0.12))
+    for (let i = 1; i <= 3; i += 1) {
+      const y = lerp(floor, top, i / 3.4);
+      seg(k, x0 + 4, y, x1 - 4, y, 'rgba(236, 228, 253, 0.12)', 1.5);
+    }
+
+    // Left Y-axis, Right mint Y-axis, Bottom baseline
+    seg(k, x0, top, x0, floor, 'rgba(236, 228, 253, 0.25)', 2);
+    seg(k, x1, top, x1, floor, '#14f195', 2);
+    seg(k, x0, floor, x1, floor, 'rgba(236, 228, 253, 0.25)', 2);
+
+    const fontSize = isNarrow ? 9 : 10;
+    const barCeiling = Number(meta.barCeiling || 0);
+    const cumCeiling = Number(meta.cumCeiling || 0);
+
+    for (let i = 0; i <= 4; i += 1) {
+      const y = lerp(floor, top, i / 4);
+      seg(k, x0 - 7, y, x0, y, 'rgba(236, 228, 253, 0.25)', 2);
+      seg(k, x1, y, x1 + 7, y, '#14f195', 2);
+
+      if (i === 0 || i === 2 || i === 4) {
+        const frac = i / 4;
+        k.font = `500 ${fontSize}px "IBM Plex Mono", monospace`;
+        k.textBaseline = 'middle';
+        if (barCeiling > 0) {
+          k.fillStyle = 'rgba(171, 171, 186, 0.72)';
+          k.textAlign = 'right';
+          k.fillText(formatAxisRupee(barCeiling * frac), x0 - 11, y);
+        }
+        if (cumCeiling > 0) {
+          k.fillStyle = 'rgba(20, 241, 149, 0.82)';
+          k.textAlign = 'left';
+          k.fillText(formatAxisRupee(cumCeiling * frac), x1 + 11, y);
+        }
+      }
+    }
+
+    if (!CB.length) return;
+
+    const slot = (x1 - x0) / CB.length;
+    const bw = Math.min(36, Math.max(10, slot * 0.55));
+    const activeIndex = Number.isInteger(meta.activeIndex) ? meta.activeIndex : -1;
+    const barStep = CB.length > 1 ? Math.min(0.1, 0.68 / (CB.length - 1)) : 0;
+    const dotStep = CL.length > 1 ? Math.min(0.14, 0.85 / (CL.length - 1)) : 0;
+
+    // Subtle hovered column highlight
+    if (activeIndex >= 0 && activeIndex < CB.length) {
+      const colX = x0 + slot * activeIndex;
+      k.fillStyle = 'rgba(236, 228, 253, 0.045)';
+      k.fillRect(colX + 2, top, Math.max(0, slot - 4), floor - top);
+    }
+
+    // Translucent #9945ff violet bars
+    CB.forEach((v, i) => {
+      const t0 = 0.2 + i * barStep;
+      const p = easeOut(P(u, t0, t0 + 0.36));
+      if (p <= 0) return;
+      const hh = Math.max(2, v * sc * p);
+      const bx = x0 + slot * (i + 0.5) - bw / 2;
+      const isHovered = i === activeIndex;
+      rr(k, bx, floor - hh, bw, hh, 4);
+      k.fillStyle = isHovered ? 'rgba(153, 69, 255, 0.78)' : 'rgba(153, 69, 255, 0.55)';
+      k.fill();
+      k.strokeStyle = isHovered ? 'rgba(223, 205, 245, 0.82)' : 'rgba(171, 102, 255, 0.52)';
+      k.lineWidth = 1;
+      k.stroke();
+    });
+
+    // Electric mint #14f195 cumulative trend line
+    const pts = CL.map((v, i) => [x0 + slot * (i + 0.5), floor - v * sc]);
+    if (pts.length > 1) {
+      const pl = P(u, 0.9, 1.7) * (pts.length - 1);
+      if (pl > 0) {
+        const drawTrendPath = () => {
+          k.beginPath();
+          k.moveTo(pts[0][0], pts[0][1]);
+          const n = Math.floor(pl);
+          for (let i = 1; i <= n; i += 1) {
+            k.lineTo(pts[i][0], pts[i][1]);
+          }
+          if (n < pts.length - 1) {
+            const f = pl - n;
+            k.lineTo(lerp(pts[n][0], pts[n + 1][0], f), lerp(pts[n][1], pts[n + 1][1], f));
+          }
+          k.stroke();
+        };
+
+        k.lineJoin = 'round';
+        k.lineCap = 'round';
+        k.strokeStyle = 'rgba(20, 241, 149, 0.2)';
+        k.lineWidth = 7;
+        drawTrendPath();
+
+        k.strokeStyle = '#14f195';
+        k.lineWidth = 3;
+        drawTrendPath();
+      }
+    }
+
+    // Mint ring dots with #0d0c11 hollow cores
+    pts.forEach(([x, y], i) => {
+      const s = easeOutBack(P(u, 0.85 + i * dotStep, 1.05 + i * dotStep));
+      if (s > 0) {
+        const isHovered = i === activeIndex;
+        if (isHovered) {
+          dot(k, x, y, 10.5 * s, 'rgba(20, 241, 149, 0.24)');
+        }
+        dot(k, x, y, (isHovered ? 7.2 : 6) * s, '#14f195');
+        dot(k, x, y, (isHovered ? 3 : 2.5) * s, '#0d0c11');
+      }
+    });
+
+    // Bottom monospace slot labels
+    const labels = Array.isArray(meta.labels) ? meta.labels : [];
+    const maxChars = slot < 44 ? 4 : (slot < 64 ? 6 : 9);
+    k.font = `500 ${fontSize}px "IBM Plex Mono", monospace`;
+    k.textAlign = 'center';
+    k.textBaseline = 'top';
+    labels.forEach((label, i) => {
+      const cx = x0 + slot * (i + 0.5);
+      k.fillStyle = i === activeIndex ? '#ffffff' : 'rgba(171, 171, 186, 0.78)';
+      k.fillText(shortenSlotLabel(label, maxChars), cx, floor + 11);
+    });
+  }
+
+  const comboState = {
+    mode: 'recent', // 'recent' | 'category'
+    u: COMBO_DURATION,
+    rafId: null,
+    activeIndex: -1,
+    lastSignature: '',
+    hasEnteredView: false,
+    hasUserMutation: false,
+    series: {
+      CB: [],
+      CL: [],
+      labels: [],
+      fullLabels: [],
+      rawBars: [],
+      rawCum: [],
+      barCeiling: 0,
+      cumCeiling: 0,
+      peakAmount: 0,
+      peakLabel: '',
+      totalAmount: 0,
+    },
+  };
+
+  function buildComboSeries(items, mode, budget) {
+    const valid = (Array.isArray(items) ? items : [])
+      .map((item) => ({
+        id: Number(item.id || 0),
+        title: String(item.title || 'Expense').trim() || 'Expense',
+        category: String(item.category || 'Other').trim() || 'Other',
+        amount: round2(Number(item.amount || 0)),
+        expense_date: String(item.expense_date || ''),
+      }))
+      .filter((item) => Number.isFinite(item.amount) && item.amount > 0);
+
+    if (!valid.length) {
+      return {
+        CB: [],
+        CL: [],
+        labels: [],
+        fullLabels: [],
+        rawBars: [],
+        rawCum: [],
+        barCeiling: 0,
+        cumCeiling: 0,
+        peakAmount: 0,
+        peakLabel: '',
+        totalAmount: 0,
+      };
+    }
+
+    let buckets = [];
+    if (mode === 'category') {
+      const map = new Map();
+      valid.forEach((item) => {
+        map.set(item.category, round2((map.get(item.category) || 0) + item.amount));
+      });
+      const sorted = Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+      if (sorted.length > 8) {
+        const head = sorted.slice(0, 7);
+        const rest = round2(sorted.slice(7).reduce((sum, [, val]) => sum + val, 0));
+        head.push(['Other+', rest]);
+        buckets = head.map(([label, amount]) => ({ label, fullLabel: label, amount }));
+      } else {
+        buckets = sorted.map(([label, amount]) => ({ label, fullLabel: label, amount }));
+      }
+    } else {
+      const chronological = [...valid].sort(
+        (a, b) => a.expense_date.localeCompare(b.expense_date) || a.id - b.id,
+      );
+      if (chronological.length <= 10) {
+        buckets = chronological.map((item) => ({
+          label: item.title.split(/\s+/)[0] || item.expense_date.slice(5),
+          fullLabel: `${item.title} (${item.expense_date.slice(5)})`,
+          amount: item.amount,
+        }));
+      } else {
+        const byDay = new Map();
+        chronological.forEach((item) => {
+          const dayKey = item.expense_date || 'Unknown';
+          const prev = byDay.get(dayKey) || { amount: 0, count: 0 };
+          byDay.set(dayKey, { amount: round2(prev.amount + item.amount), count: prev.count + 1 });
+        });
+        buckets = Array.from(byDay.entries())
+          .slice(-10)
+          .map(([dayKey, info]) => ({
+            label: dayKey.slice(5),
+            fullLabel: `${dayKey} (${info.count} ${info.count === 1 ? 'entry' : 'entries'})`,
+            amount: info.amount,
+          }));
+      }
+    }
+
+    const rawBars = buckets.map((b) => b.amount);
+    let running = 0;
+    const rawCum = rawBars.map((val) => {
+      running = round2(running + val);
+      return running;
+    });
+
+    const totalAmount = running;
+    let peakAmount = 0;
+    let peakLabel = '';
+    buckets.forEach((b) => {
+      if (b.amount > peakAmount) {
+        peakAmount = b.amount;
+        peakLabel = b.fullLabel;
+      }
+    });
+
+    const budgetNum = Number(budget || 0);
+    const barCeiling = rawBars.length === 1 && budgetNum > 0
+      ? Math.max(peakAmount / 0.92, budgetNum * 0.45)
+      : Math.max(peakAmount / 0.92, 1);
+
+    const cumCeiling = budgetNum > 0 && totalAmount >= budgetNum * 0.12
+      ? Math.max(totalAmount, budgetNum) / 0.95
+      : Math.max(totalAmount, 1) / 0.94;
+
+    const CB = rawBars.map((val) => clamp((val / barCeiling) * 100, 4, 96));
+    const CL = rawCum.map((val) => clamp((val / cumCeiling) * 100, 4, 98));
+
+    return {
+      CB,
+      CL,
+      labels: buckets.map((b) => b.label),
+      fullLabels: buckets.map((b) => b.fullLabel),
+      rawBars,
+      rawCum,
+      barCeiling,
+      cumCeiling,
+      peakAmount,
+      peakLabel,
+      totalAmount,
+    };
+  }
+
+  function updateComboReadout() {
+    const readout = $('#combo-hover-readout');
+    if (!readout) return;
+    const { series, activeIndex } = comboState;
+    if (!series.CB.length) {
+      readout.textContent = 'AWAITING TRANSACTIONS';
+      return;
+    }
+    if (activeIndex >= 0 && activeIndex < series.CB.length) {
+      const pct = series.totalAmount > 0 ? (series.rawCum[activeIndex] / series.totalAmount) * 100 : 0;
+      readout.textContent = `${series.fullLabels[activeIndex].toUpperCase()} · ${formatCurrency(series.rawBars[activeIndex])}  |  CUMULATIVE ${formatCurrency(series.rawCum[activeIndex])} (${pct.toFixed(0)}%)`;
+      return;
+    }
+    readout.textContent = `PEAK ${shortenSlotLabel(series.peakLabel, 20).toUpperCase()} · ${formatCurrency(series.peakAmount)}  |  HOVER OR TAP BARS`;
+  }
+
+  function paintComboFrame(uValue) {
+    const canvas = $('#expense-combo-canvas');
+    const stage = $('#combo-canvas-stage');
+    if (!canvas || !stage) return;
+    const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+    if (!ctx) return;
+
+    const padX = 28;
+    const padY = 20;
+    const w = Math.max(260, Math.round((stage.clientWidth || 760) - padX));
+    const h = Math.max(190, Math.round((stage.clientHeight || 296) - padY));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const targetW = Math.round(w * dpr);
+    const targetH = Math.round(h * dpr);
+
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    if (typeof ctx.setTransform === 'function') {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    combo(ctx, w, h, uValue, comboState.series.CB, comboState.series.CL, {
+      labels: comboState.series.labels,
+      barCeiling: comboState.series.barCeiling,
+      cumCeiling: comboState.series.cumCeiling,
+      activeIndex: comboState.activeIndex,
+    });
+  }
+
+  function startComboAnimation() {
+    if (comboState.rafId !== null) {
+      cancelAnimationFrame(comboState.rafId);
+      comboState.rafId = null;
+    }
+
+    if (reducedMotionQuery.matches || !comboState.series.CB.length) {
+      comboState.u = COMBO_DURATION;
+      paintComboFrame(COMBO_DURATION);
+      return;
+    }
+
+    comboState.u = 0;
+    const startTs = performance.now();
+
+    function step(now) {
+      const elapsed = Math.min(COMBO_DURATION, Math.max(0, (now - startTs) / 1000));
+      comboState.u = elapsed;
+      paintComboFrame(elapsed);
+
+      if (elapsed < COMBO_DURATION) {
+        comboState.rafId = requestAnimationFrame(step);
+      } else {
+        comboState.rafId = null;
+        comboState.u = COMBO_DURATION;
+      }
+    }
+
+    comboState.rafId = requestAnimationFrame(step);
+  }
+
+  function renderComboChart(forceReplay = false) {
+    const items = getFilteredExpenses();
+    const series = buildComboSeries(items, comboState.mode, state.budget);
+    const signature = [
+      comboState.mode,
+      round2(state.budget),
+      series.rawBars.join(','),
+      series.fullLabels.join('|'),
+    ].join('::');
+
+    const changed = signature !== comboState.lastSignature;
+    comboState.series = series;
+    comboState.lastSignature = signature;
+
+    if (comboState.activeIndex >= series.CB.length) {
+      comboState.activeIndex = -1;
+    }
+
+    const emptyOverlay = $('#combo-empty-overlay');
+    if (emptyOverlay) {
+      emptyOverlay.hidden = series.CB.length > 0;
+    }
+
+    const peakEl = $('#combo-peak-value');
+    const totalEl = $('#combo-total-value');
+    const slotsEl = $('#combo-slots-value');
+    if (peakEl) peakEl.textContent = formatCompactCurrency(series.peakAmount);
+    if (totalEl) totalEl.textContent = formatCompactCurrency(series.totalAmount);
+    if (slotsEl) slotsEl.textContent = String(series.CB.length).padStart(2, '0');
+    updateComboReadout();
+
+    if (!series.CB.length) {
+      if (comboState.rafId !== null) {
+        cancelAnimationFrame(comboState.rafId);
+        comboState.rafId = null;
+      }
+      comboState.u = COMBO_DURATION;
+      paintComboFrame(COMBO_DURATION);
+      return;
+    }
+
+    if (forceReplay || changed) {
+      if (forceReplay) {
+        comboState.hasUserMutation = true;
+      }
+      if (comboState.hasEnteredView || comboState.hasUserMutation || reducedMotionQuery.matches) {
+        startComboAnimation();
+      } else {
+        comboState.u = 0;
+        paintComboFrame(0);
+      }
+    } else {
+      paintComboFrame(comboState.u);
+    }
+  }
+
+  function initComboChart() {
+    const panel = $('#spend-velocity');
+    const canvas = $('#expense-combo-canvas');
+    const stage = $('#combo-canvas-stage');
+    if (!panel || !canvas || !stage) return;
+
+    $$('[data-combo-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode = btn.dataset.comboMode === 'category' ? 'category' : 'recent';
+        if (comboState.mode === nextMode) return;
+        comboState.mode = nextMode;
+        comboState.activeIndex = -1;
+        $$('[data-combo-mode]').forEach((tab) => {
+          const isActive = tab.dataset.comboMode === nextMode;
+          tab.classList.toggle('active', isActive);
+          tab.setAttribute('aria-selected', String(isActive));
+        });
+        renderComboChart(true);
+      });
+    });
+
+    $('#combo-replay-btn')?.addEventListener('click', () => {
+      comboState.hasEnteredView = true;
+      startComboAnimation();
+    });
+
+    const handlePointer = (event) => {
+      if (!comboState.series.CB.length) return;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width) return;
+      const px = event.clientX - rect.left;
+      const isNarrow = rect.width < 520;
+      const x0 = isNarrow ? 48 : 64;
+      const x1 = rect.width - (isNarrow ? 48 : 64);
+      const slot = (x1 - x0) / comboState.series.CB.length;
+      if (px < x0 || px > x1 || slot <= 0) {
+        if (comboState.activeIndex !== -1) {
+          comboState.activeIndex = -1;
+          updateComboReadout();
+          paintComboFrame(comboState.u);
+        }
+        return;
+      }
+      const idx = clamp(Math.floor((px - x0) / slot), 0, comboState.series.CB.length - 1);
+      if (idx !== comboState.activeIndex) {
+        comboState.activeIndex = idx;
+        updateComboReadout();
+        paintComboFrame(comboState.u);
+      }
+    };
+
+    canvas.addEventListener('pointermove', handlePointer, { passive: true });
+    canvas.addEventListener('pointerdown', handlePointer, { passive: true });
+    canvas.addEventListener('pointerleave', () => {
+      if (comboState.activeIndex !== -1) {
+        comboState.activeIndex = -1;
+        updateComboReadout();
+        paintComboFrame(comboState.u);
+      }
+    }, { passive: true });
+
+    const triggerEnter = () => {
+      if (comboState.hasEnteredView) return;
+      comboState.hasEnteredView = true;
+      if (comboState.series.CB.length) {
+        startComboAnimation();
+      }
+    };
+
+    const onScrollCheck = () => {
+      if (comboState.hasEnteredView) {
+        window.removeEventListener('scroll', onScrollCheck);
+        return;
+      }
+      const rect = typeof panel.getBoundingClientRect === 'function' ? panel.getBoundingClientRect() : { top: 0 };
+      if (rect.top <= (window.innerHeight || 900) + 40 || rect.bottom <= 0) {
+        triggerEnter();
+        window.removeEventListener('scroll', onScrollCheck);
+      }
+    };
+
+    if ('IntersectionObserver' in window) {
+      const obs = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              triggerEnter();
+              obs.disconnect();
+              window.removeEventListener('scroll', onScrollCheck);
+            }
+          });
+        },
+        { threshold: 0.12, rootMargin: '0px 0px -20px 0px' },
+      );
+      obs.observe(panel);
+      window.addEventListener('scroll', onScrollCheck, { passive: true });
+    } else {
+      triggerEnter();
+    }
+
+    // Safety fallback so scrolled-past or non-IO environments never stay stuck at u=0
+    setTimeout(onScrollCheck, 800);
+
+    const redrawOnResize = () => paintComboFrame(comboState.u);
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(redrawOnResize);
+      ro.observe(stage);
+    }
+    window.addEventListener('resize', redrawOnResize, { passive: true });
+    window.addEventListener('orientationchange', redrawOnResize, { passive: true });
+  }
+
+  function renderAll(forceComboReplay = false) {
     renderMetricsAndInsight();
     renderCategoryRail();
-    renderExpenseList();
+    renderExpenseList(true);
     renderBreakdown();
+    renderComboChart(forceComboReplay);
   }
 
   /* ========================================================================
@@ -1658,5 +2248,6 @@
   initScrollMotion();
   initRevealObserver();
   initHypeInteractions();
+  initComboChart();
   init();
 })();

@@ -12,6 +12,7 @@ import {
 } from 'chart.js';
 import { Doughnut, Line } from 'react-chartjs-2';
 import { API_BASE_URL, api } from './api';
+import ComboExpenseChart from './ComboExpenseChart';
 
 ChartJS.register(
   ArcElement,
@@ -193,6 +194,7 @@ function App() {
   const [errorMessage, setErrorMessage] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
+  const [comboTick, setComboTick] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const [pulseMetrics, setPulseMetrics] = useState(false);
@@ -664,6 +666,7 @@ function App() {
       await api.saveBudget(activeMonth, numeric);
       setBudgetModalOpen(false);
       showMessage('Monthly budget saved.');
+      setComboTick((t) => t + 1);
       await loadDashboard();
     } catch (error) {
       showError(error.message);
@@ -705,6 +708,7 @@ function App() {
       setActiveCategory(nextCat);
       setExpenseForm({ ...emptyExpenseForm, expense_date: todayDate() });
       setFormOpen(false);
+      setComboTick((t) => t + 1);
       await loadDashboard({ month: nextMonth, category: nextCat });
     } catch (error) {
       showError(error.message);
@@ -723,6 +727,7 @@ function App() {
     try {
       await api.deleteExpense(item.id);
       showMessage('Expense deleted.');
+      setComboTick((t) => t + 1);
       await loadDashboard();
     } catch (error) {
       showError(error.message);
@@ -1432,6 +1437,12 @@ function App() {
                 )}
               </div>
             </div>
+
+            <ComboExpenseChart
+              expenses={expenses}
+              budget={budgetValue}
+              animationTick={comboTick}
+            />
           </div>
         </section>
 

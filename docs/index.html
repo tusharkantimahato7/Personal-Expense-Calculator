@@ -531,6 +531,65 @@
             <div id="expense-list" class="expense-rows"></div>
           </div>
         </div>
+
+        <!-- Motion Prompt #230 Canvas 2D Live Combo Chart (Bars + Cumulative Trend) -->
+        <div class="combo-telemetry-panel" id="spend-velocity" data-reveal aria-labelledby="combo-chart-title">
+          <div class="combo-panel-head">
+            <div class="combo-head-copy">
+              <p class="mono-kicker combo-kicker">
+                <span class="scan-dot" aria-hidden="true"></span>
+                TELEMETRY // LIVE SPEND VELOCITY
+              </p>
+              <h3 id="combo-chart-title" class="combo-title">Expense bars &amp; cumulative trend</h3>
+            </div>
+
+            <div class="combo-head-controls">
+              <div class="combo-mode-group" role="tablist" aria-label="Combo chart grouping">
+                <button id="combo-mode-recent" class="combo-mode-btn active" type="button" role="tab" aria-selected="true" data-combo-mode="recent">RECENT FLOW</button>
+                <button id="combo-mode-category" class="combo-mode-btn" type="button" role="tab" aria-selected="false" data-combo-mode="category">BY CATEGORY</button>
+              </div>
+              <button id="combo-replay-btn" class="btn-ghost-mono combo-replay-btn" type="button" title="Replay 2.5s combo chart animation">↻ REPLAY</button>
+            </div>
+          </div>
+
+          <div class="combo-legend-strip">
+            <div class="combo-legend-items">
+              <span class="combo-legend-item">
+                <span class="combo-swatch combo-swatch-bar" aria-hidden="true"></span>
+                <span>EXPENSE BARS (₹)</span>
+              </span>
+              <span class="combo-legend-item">
+                <span class="combo-swatch combo-swatch-line" aria-hidden="true"></span>
+                <span>CUMULATIVE TREND</span>
+              </span>
+            </div>
+            <p id="combo-hover-readout" class="combo-readout" aria-live="polite">HOVER OR TAP ANY BAR TO INSPECT</p>
+          </div>
+
+          <div class="combo-canvas-stage" id="combo-canvas-stage">
+            <canvas id="expense-combo-canvas" class="combo-canvas" role="img" aria-label="Animated bar and cumulative spending trend chart reflecting active expenses"></canvas>
+            <div id="combo-empty-overlay" class="combo-empty-overlay" hidden>
+              <p class="mono-kicker">NO DATA IN VIEW</p>
+              <strong>Record an expense to ignite live bars &amp; trend</strong>
+              <span>Adding, editing, or deleting entries above automatically replays the spend velocity graph.</span>
+            </div>
+          </div>
+
+          <div class="combo-footer-bar">
+            <div class="combo-stat">
+              <span class="combo-stat-label">PEAK BAR</span>
+              <strong id="combo-peak-value" class="combo-stat-value">₹0.00</strong>
+            </div>
+            <div class="combo-stat">
+              <span class="combo-stat-label">CUMULATIVE SPEND</span>
+              <strong id="combo-total-value" class="combo-stat-value combo-stat-mint">₹0.00</strong>
+            </div>
+            <div class="combo-stat">
+              <span class="combo-stat-label">ACTIVE SLOTS</span>
+              <strong id="combo-slots-value" class="combo-stat-value">00</strong>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
