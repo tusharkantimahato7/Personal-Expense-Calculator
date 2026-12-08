@@ -2,6 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'stillbook_luminous_vault_v1';
+  const MAX_AMOUNT = 100000000;
   const DEFAULT_CATEGORIES = [
     'Housing',
     'Food & drink',
@@ -36,8 +37,10 @@
     sortBy: 'date-desc',
     csrfToken: '',
     authEnabled: false,
-    loading: false,
     ready: false,
+    pendingDeleteId: null,
+    pendingClearMonth: false,
+    pendingRestoreDemo: false,
   };
 
   const $ = (selector) => document.querySelector(selector);
@@ -52,14 +55,23 @@
   const searchInput = $('#expense-search');
   const sortSelect = $('#expense-sort');
   const clearFiltersBtn = $('#clear-filters-btn');
+  const clearMonthBtn = $('#clear-month-btn');
   const resetDemoBtn = $('#reset-demo-btn');
   const mobileMenuToggle = $('#mobile-menu-toggle');
   const mobileDrawer = $('#mobile-drawer');
 
   let toastTimer = null;
+  let deleteConfirmTimer = null;
+  let clearConfirmTimer = null;
+  let demoConfirmTimer = null;
+  let revealObserver = null;
+
+  const reducedMotionQuery = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : { matches: false };
 
   /* ========================================================================
-     UTILITIES
+     UTILITIES & VALIDATION
      ======================================================================== */
 
   function todayDate() {
@@ -78,23 +90,34 @@
     return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
   }
 
+  function hasMoreThanTwoDecimals(rawValue) {
+    const str = String(rawValue ?? '').trim();
+    const dotIndex = str.indexOf('.');
+    if (dotIndex === -1) return false;
+    const decimals = str.slice(dotIndex + 1).replace(/0+$/, '');
+    return decimals.length > 2;
+  }
+
   function formatCurrency(amount) {
+    const numeric = Number(amount);
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency: 'INR',
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
-    }).format(Number(amount) || 0);
+    }).format(Number.isFinite(numeric) ? numeric : 0);
   }
 
   function formatCompactCurrency(amount) {
-    const numeric = Number(amount) || 0;
+    const numeric = Number(amount);
+    if (!Number.isFinite(numeric)) return formatCurrency(0);
+    const sign = numeric < 0 ? '-' : '';
     const abs = Math.abs(numeric);
     if (abs >= 10000000) {
-      return `₹${(numeric / 10000000).toFixed(2)}Cr`;
+      return `${sign}₹${(abs / 10000000).toFixed(2)}Cr`;
     }
     if (abs >= 1000000) {
-      return `₹${(numeric / 100000).toFixed(2)}L`;
+      return `${sign}₹${(abs / 100000).toFixed(2)}L`;
     }
     return formatCurrency(numeric);
   }
@@ -160,10 +183,160 @@
   }
 
   /* ========================================================================
+     60FPS SCROLL-REACTIVE LIQUID LIGHT BACKGROUND & PROGRESS BAR
+     ======================================================================== */
+
+  function initScrollMotion() {
+    const progressBar = $('#scroll-progress-bar');
+    const orbViolet = $('[data-parallax="violet"]');
+    const orbMint = $('[data-parallax="mint"]');
+    const orbLavender = $('[data-parallax="lavender"]');
+    const ambientRibbon = $('[data-parallax="ribbon"]');
+    const ambientScanlines = $('[data-parallax="scanlines"]');
+    const heroStreaks = $('[data-parallax="hero-streaks"]');
+    const heroRibbon = $('[data-parallax="hero-ribbon"]');
+
+    let targetScroll = window.scrollY || 0;
+    let currentScroll = targetScroll;
+    let rafId = null;
+
+    function getMaxScroll() {
+      return Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    }
+
+    function applyTransforms(scrollPos) {
+      const maxScroll = getMaxScroll();
+      const progress = Math.max(0, Math.min(1, scrollPos / maxScroll));
+
+      if (progressBar) {
+        progressBar.style.transform = `scaleX(${progress.toFixed(4)})`;
+      }
+
+      if (reducedMotionQuery.matches) {
+        return;
+      }
+
+      // Smooth multi-layer GPU parallax transforms (pure translate3d + opacity)
+      if (orbViolet) {
+        const vx = -progress * 110;
+        const vy = progress * 145;
+        const vScale = 1 + Math.sin(progress * Math.PI) * 0.14;
+        orbViolet.style.transform = `translate3d(${vx.toFixed(2)}px, ${vy.toFixed(2)}px, 0) scale(${vScale.toFixed(3)})`;
+        orbViolet.style.opacity = (0.86 - progress * 0.22).toFixed(3);
+      }
+
+      if (orbMint) {
+        const mx = progress * 140;
+        const my = -progress * 160;
+        const mScale = 0.94 + Math.sin(progress * Math.PI * 1.15) * 0.18;
+        orbMint.style.transform = `translate3d(${mx.toFixed(2)}px, ${my.toFixed(2)}px, 0) scale(${mScale.toFixed(3)})`;
+        orbMint.style.opacity = (0.62 + Math.sin(progress * Math.PI) * 0.34).toFixed(3);
+      }
+
+      if (orbLavender) {
+        const lx = Math.sin(progress * Math.PI * 2) * 70;
+        const ly = -progress * 90;
+        orbLavender.style.transform = `translate3d(${lx.toFixed(2)}px, ${ly.toFixed(2)}px, 0)`;
+      }
+
+      if (ambientRibbon) {
+        const rx = -progress * 42;
+        const ry = -progress * 88;
+        const rot = (progress - 0.5) * 4.5;
+        ambientRibbon.style.transform = `translate3d(${rx.toFixed(2)}px, ${ry.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+      }
+
+      if (ambientScanlines) {
+        const sy = (scrollPos * 0.08) % 32;
+        ambientScanlines.style.transform = `translate3d(0, ${(-sy).toFixed(2)}px, 0)`;
+      }
+
+      // Subtle hero depth parallax while hero is near the viewport
+      if (scrollPos < 1100) {
+        if (heroStreaks) {
+          heroStreaks.style.transform = `translate3d(${(scrollPos * 0.05).toFixed(2)}px, ${(scrollPos * 0.16).toFixed(2)}px, 0)`;
+        }
+        if (heroRibbon) {
+          heroRibbon.style.transform = `translate3d(${(-scrollPos * 0.04).toFixed(2)}px, ${(scrollPos * 0.11).toFixed(2)}px, 0)`;
+        }
+      }
+    }
+
+    function tick() {
+      rafId = null;
+      if (document.hidden) return;
+
+      const delta = targetScroll - currentScroll;
+      if (Math.abs(delta) < 0.25 || reducedMotionQuery.matches) {
+        currentScroll = targetScroll;
+        applyTransforms(currentScroll);
+        return;
+      }
+
+      currentScroll += delta * 0.14;
+      applyTransforms(currentScroll);
+      rafId = window.requestAnimationFrame(tick);
+    }
+
+    function scheduleTick() {
+      targetScroll = window.scrollY || 0;
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    }
+
+    window.addEventListener('scroll', scheduleTick, { passive: true });
+    window.addEventListener('resize', scheduleTick, { passive: true });
+    applyTransforms(targetScroll);
+  }
+
+  /* ========================================================================
+     INTERSECTION OBSERVER REVEALS
+     ======================================================================== */
+
+  function observeRevealElement(element, delayMs = 0) {
+    if (!element) return;
+    if (reducedMotionQuery.matches || !revealObserver) {
+      element.classList.add('is-revealed');
+      return;
+    }
+    const cappedDelay = Math.min(200, Math.max(0, Number(delayMs) || 0));
+    element.style.transitionDelay = `${cappedDelay}ms`;
+    revealObserver.observe(element);
+  }
+
+  function initRevealObserver() {
+    if (reducedMotionQuery.matches || typeof window.IntersectionObserver !== 'function') {
+      $$('[data-reveal]').forEach((el) => el.classList.add('is-revealed'));
+      return;
+    }
+
+    document.documentElement.classList.add('motion-ready');
+    revealObserver = new window.IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-revealed');
+            revealObserver.unobserve(entry.target);
+          }
+        });
+      },
+      {
+        threshold: 0.08,
+        rootMargin: '0px 0px -32px 0px',
+      },
+    );
+
+    $$('[data-reveal]').forEach((el) => {
+      observeRevealElement(el, Number(el.dataset.revealDelay || 0));
+    });
+  }
+
+  /* ========================================================================
      LOCAL VAULT (localStorage) ENGINE FOR GITHUB PAGES
      ======================================================================== */
 
-  function createSeedData(ym) {
+  function createMonthlySeedExpenses(ym, startId = 1) {
     const [y, m] = ym.split('-');
     const clampDay = (day) => {
       const maxD = new Date(Number(y), Number(m), 0).getDate();
@@ -172,69 +345,72 @@
       return `${ym}-${String(d).padStart(2, '0')}`;
     };
 
+    const templates = [
+      {
+        title: 'Apartment rent & maintenance',
+        category: 'Housing',
+        amount: 21500,
+        expense_date: clampDay(2),
+        notes: 'Monthly lease autopay',
+      },
+      {
+        title: 'Weekly grocery & produce haul',
+        category: 'Food & drink',
+        amount: 4680,
+        expense_date: clampDay(4),
+        notes: 'Fresh vegetables, coffee beans, dairy',
+      },
+      {
+        title: 'Fiber broadband & electricity bill',
+        category: 'Utilities',
+        amount: 3290,
+        expense_date: clampDay(5),
+        notes: '300 Mbps fiber + utility statement',
+      },
+      {
+        title: 'Metro pass & cab commutes',
+        category: 'Transport',
+        amount: 2140,
+        expense_date: clampDay(6),
+        notes: 'Smart card recharge + airport ride',
+      },
+      {
+        title: 'Specialty coffee & team lunch',
+        category: 'Food & drink',
+        amount: 1640,
+        expense_date: clampDay(7),
+        notes: 'Roastery pour-over & bowls',
+      },
+      {
+        title: 'Gym membership & physio check',
+        category: 'Health',
+        amount: 1950,
+        expense_date: clampDay(8),
+        notes: 'Strength studio monthly pass',
+      },
+      {
+        title: 'USB-C hub & desk accessories',
+        category: 'Shopping',
+        amount: 1280,
+        expense_date: clampDay(9),
+        notes: 'Workspace cable management',
+      },
+    ];
+
+    return templates.map((item, idx) => ({
+      id: startId + idx,
+      ...item,
+    }));
+  }
+
+  function createSeedData(ym) {
+    const expenses = createMonthlySeedExpenses(ym, 1);
     return {
-      nextId: 8,
+      nextId: expenses.length + 1,
       budgets: {
         [ym]: 65000,
       },
-      expenses: [
-        {
-          id: 1,
-          title: 'Apartment rent & maintenance',
-          category: 'Housing',
-          amount: 21500,
-          expense_date: clampDay(2),
-          notes: 'Monthly lease autopay',
-        },
-        {
-          id: 2,
-          title: 'Weekly grocery & produce haul',
-          category: 'Food & drink',
-          amount: 4680,
-          expense_date: clampDay(4),
-          notes: 'Fresh vegetables, coffee beans, dairy',
-        },
-        {
-          id: 3,
-          title: 'Fiber broadband & electricity bill',
-          category: 'Utilities',
-          amount: 3290,
-          expense_date: clampDay(5),
-          notes: '300 Mbps fiber + BESCOM statement',
-        },
-        {
-          id: 4,
-          title: 'Metro pass & cab commutes',
-          category: 'Transport',
-          amount: 2140,
-          expense_date: clampDay(6),
-          notes: 'Smart card recharge + airport ride',
-        },
-        {
-          id: 5,
-          title: 'Specialty coffee & team lunch',
-          category: 'Food & drink',
-          amount: 1640,
-          expense_date: clampDay(7),
-          notes: 'Roastery pour-over & bowls',
-        },
-        {
-          id: 6,
-          title: 'Gym membership & physio check',
-          category: 'Health',
-          amount: 1950,
-          expense_date: clampDay(8),
-          notes: 'Strength studio monthly pass',
-        },
-        {
-          id: 7,
-          title: 'USB-C hub & desk accessories',
-          category: 'Shopping',
-          amount: 1280,
-          expense_date: clampDay(9),
-          notes: 'Workspace cable management',
-        },
-      ],
+      expenses,
     };
   }
 
@@ -248,7 +424,7 @@
         }
       }
     } catch (_error) {
-      // Fallback to fresh seed if localStorage is restricted
+      // Fallback gracefully if storage is restricted or malformed
     }
     const seed = createSeedData(monthInput.value || currentMonth());
     writeVault(seed);
@@ -367,6 +543,7 @@
             btn.hidden = !state.authEnabled;
           });
           if (resetDemoBtn) resetDemoBtn.hidden = true;
+          if (clearMonthBtn) clearMonthBtn.hidden = true;
           return;
         }
       } catch (_error) {
@@ -380,6 +557,7 @@
       btn.hidden = true;
     });
     if (resetDemoBtn) resetDemoBtn.hidden = false;
+    if (clearMonthBtn) clearMonthBtn.hidden = false;
   }
 
   /* ========================================================================
@@ -389,6 +567,7 @@
   async function loadDashboard() {
     const ym = monthInput.value || currentMonth();
     setWorkspaceError('');
+    state.pendingDeleteId = null;
 
     if (state.mode === 'api') {
       setSyncBadge('SYNCING', 'idle');
@@ -442,7 +621,8 @@
         };
       }
     } else {
-      const nextId = Number(vault.nextId || 1);
+      const maxExisting = vault.expenses.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0);
+      const nextId = Math.max(Number(vault.nextId || 1), maxExisting + 1);
       vault.nextId = nextId + 1;
       vault.expenses.push({
         id: nextId,
@@ -539,13 +719,11 @@
     const remainingDays = daysRemainingInMonth(ym);
     const safeDaily = remaining > 0 ? remaining / remainingDays : 0;
 
-    // Active month badges
     $('#active-month-badge').textContent = ym;
     $('#hero-mode-label').textContent = state.mode === 'api'
       ? 'STILLBOOK // FLASK SQLITE LIVE SYNC'
       : 'STILLBOOK // SELF-CONTAINED LOCAL VAULT';
 
-    // 4-Column Ruled Proof Matrix
     $('#remaining-total').textContent = formatCompactCurrency(remaining);
     $('#remaining-label').textContent = budget > 0
       ? (remaining < 0 ? 'Over monthly budget' : `Safe runway: ${formatCurrency(safeDaily)}/day`)
@@ -562,7 +740,6 @@
     chip.dataset.state = warnState;
     chip.textContent = warnState === 'critical' ? 'OVER LIMIT' : (warnState === 'warning' ? 'ELEVATED' : 'HEALTHY');
 
-    // Top Category
     const topNameEl = $('#top-category-name');
     const topSubEl = $('#top-category-sub');
     if (state.categoryLabels.length > 0 && state.categoryValues[0] > 0) {
@@ -576,7 +753,6 @@
       topSubEl.textContent = 'No spend logged yet';
     }
 
-    // Runway progress bar
     const capped = Math.min(100, Math.max(0, utilization));
     const fill = $('#progress-fill');
     const track = $('.progress-track');
@@ -590,7 +766,6 @@
       ? `${formatCurrency(spent)} spent of ${formatCurrency(budget)} monthly allocation`
       : 'Configure a monthly budget in the planner to activate runway telemetry.';
 
-    // Compact #dfcdf5 Lavender Live Insight Card
     const circumference = 289.02;
     const arc = $('#insight-ring-arc');
     if (arc) {
@@ -614,7 +789,6 @@
       $('#insight-copy').textContent = `${formatCurrency(remaining)} remaining across ${remainingDays} days — ${formatCurrency(safeDaily)}/day safe spend.`;
     }
 
-    // Editorial side telemetry
     const highest = summary.highest_expense ?? (state.expenses.length ? Math.max(...state.expenses.map((e) => Number(e.amount || 0))) : 0);
     const avg = summary.average_expense ?? (state.expenses.length ? spent / state.expenses.length : 0);
     $('#avg-expense').textContent = formatCurrency(avg);
@@ -622,6 +796,10 @@
     $('#daily-runway').textContent = budget > 0 ? `${formatCurrency(safeDaily)}/day` : '—';
 
     $('#storage-engine-badge').textContent = state.mode === 'api' ? 'SQLITE // FLASK' : 'LOCALSTORAGE';
+
+    if (clearMonthBtn && state.mode === 'local') {
+      clearMonthBtn.hidden = state.expenses.length === 0;
+    }
   }
 
   function renderCategoryRail() {
@@ -645,7 +823,7 @@
     entries.forEach(([label, count]) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.role = 'tab';
+      btn.setAttribute('role', 'tab');
       btn.className = 'rail-filter-btn';
       btn.setAttribute('aria-selected', String(state.activeCategory === label));
       if (state.activeCategory === label) {
@@ -662,6 +840,7 @@
       btn.append(nameSpan, countSpan);
       btn.addEventListener('click', () => {
         state.activeCategory = label;
+        state.pendingDeleteId = null;
         renderCategoryRail();
         renderExpenseList();
       });
@@ -719,6 +898,7 @@
     filtered.forEach((item, index) => {
       const row = document.createElement('article');
       row.className = 'expense-row';
+      row.setAttribute('data-reveal', '');
 
       const idx = document.createElement('span');
       idx.className = 'row-idx';
@@ -766,15 +946,28 @@
       editBtn.setAttribute('aria-label', `Edit ${item.title}`);
       editBtn.addEventListener('click', () => openInlineExpenseForm(item));
 
+      const isConfirming = String(state.pendingDeleteId) === String(item.id);
       const deleteBtn = document.createElement('button');
       deleteBtn.type = 'button';
-      deleteBtn.className = 'row-action-btn delete';
-      deleteBtn.textContent = 'Del';
-      deleteBtn.setAttribute('aria-label', `Delete ${item.title}`);
+      deleteBtn.className = `row-action-btn delete${isConfirming ? ' confirming' : ''}`;
+      deleteBtn.textContent = isConfirming ? 'Sure?' : 'Del';
+      deleteBtn.setAttribute('aria-label', isConfirming ? `Confirm delete ${item.title}` : `Delete ${item.title}`);
       deleteBtn.addEventListener('click', async () => {
-        if (!window.confirm(`Delete "${item.title}" (${formatCurrency(item.amount)})?`)) {
+        if (String(state.pendingDeleteId) !== String(item.id)) {
+          state.pendingDeleteId = item.id;
+          clearTimeout(deleteConfirmTimer);
+          deleteConfirmTimer = setTimeout(() => {
+            if (String(state.pendingDeleteId) === String(item.id)) {
+              state.pendingDeleteId = null;
+              renderExpenseList();
+            }
+          }, 4000);
+          renderExpenseList();
           return;
         }
+
+        clearTimeout(deleteConfirmTimer);
+        state.pendingDeleteId = null;
         try {
           await deleteExpenseRecord(item.id);
           announce('Transaction removed from ledger.');
@@ -787,6 +980,7 @@
       actions.append(editBtn, deleteBtn);
       row.append(idx, main, amt, catCell, actions);
       container.append(row);
+      observeRevealElement(row, Math.min(180, index * 30));
     });
   }
 
@@ -901,8 +1095,8 @@
 
     inlineFormPanel.hidden = false;
     toggleInlineFormBtn.setAttribute('aria-expanded', 'true');
-    inlineFormPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    setTimeout(() => $('#expense-title').focus(), 120);
+    inlineFormPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => $('#expense-title')?.focus(), 140);
   }
 
   function closeInlineExpenseForm() {
@@ -916,8 +1110,12 @@
   function openBudgetDialog() {
     showFormError('#budget-form-error', '');
     $('#budget-input').value = Number(state.budget || 0).toFixed(2);
-    budgetDialog.showModal();
-    $('#budget-input').focus();
+    if (typeof budgetDialog.showModal === 'function') {
+      budgetDialog.showModal();
+    } else {
+      budgetDialog.setAttribute('open', '');
+    }
+    $('#budget-input')?.focus();
   }
 
   function csvSafeCell(value) {
@@ -959,6 +1157,21 @@
     announce(`Exported ${rows.length} transactions to CSV.`);
   }
 
+  function resetToolbarConfirmButtons() {
+    state.pendingClearMonth = false;
+    state.pendingRestoreDemo = false;
+    clearTimeout(clearConfirmTimer);
+    clearTimeout(demoConfirmTimer);
+    if (clearMonthBtn) {
+      clearMonthBtn.textContent = 'CLEAR MONTH';
+      clearMonthBtn.classList.remove('confirming');
+    }
+    if (resetDemoBtn) {
+      resetDemoBtn.textContent = 'RESTORE DEMO';
+      resetDemoBtn.classList.remove('confirming');
+    }
+  }
+
   /* ========================================================================
      EVENT BINDINGS
      ======================================================================== */
@@ -969,6 +1182,7 @@
       monthInput.value = currentMonth();
     }
     state.activeCategory = 'ALL';
+    resetToolbarConfirmButtons();
     try {
       await loadDashboard();
     } catch (error) {
@@ -1037,6 +1251,7 @@
 
   searchInput.addEventListener('input', () => {
     state.searchQuery = searchInput.value;
+    state.pendingDeleteId = null;
     renderExpenseList();
   });
 
@@ -1049,20 +1264,60 @@
     state.activeCategory = 'ALL';
     state.searchQuery = '';
     searchInput.value = '';
+    state.pendingDeleteId = null;
     renderCategoryRail();
     renderExpenseList();
   });
 
-  resetDemoBtn.addEventListener('click', async () => {
+  clearMonthBtn.addEventListener('click', async () => {
     if (state.mode !== 'local') return;
-    if (!window.confirm('Restore curated demo transactions for the active month?')) return;
-    const seed = createSeedData(monthInput.value || currentMonth());
-    writeVault(seed);
+    if (!state.pendingClearMonth) {
+      resetToolbarConfirmButtons();
+      state.pendingClearMonth = true;
+      clearMonthBtn.textContent = 'CONFIRM CLEAR?';
+      clearMonthBtn.classList.add('confirming');
+      clearConfirmTimer = setTimeout(resetToolbarConfirmButtons, 4000);
+      return;
+    }
+
+    resetToolbarConfirmButtons();
+    const ym = monthInput.value || currentMonth();
+    const vault = readVault();
+    vault.expenses = vault.expenses.filter((item) => !String(item.expense_date || '').startsWith(ym));
+    writeVault(vault);
     state.activeCategory = 'ALL';
     state.searchQuery = '';
     searchInput.value = '';
     await loadDashboard();
-    announce('Demo ledger restored.');
+    announce(`Cleared transactions for ${ym}.`);
+  });
+
+  resetDemoBtn.addEventListener('click', async () => {
+    if (state.mode !== 'local') return;
+    if (!state.pendingRestoreDemo) {
+      resetToolbarConfirmButtons();
+      state.pendingRestoreDemo = true;
+      resetDemoBtn.textContent = 'CONFIRM DEMO?';
+      resetDemoBtn.classList.add('confirming');
+      demoConfirmTimer = setTimeout(resetToolbarConfirmButtons, 4000);
+      return;
+    }
+
+    resetToolbarConfirmButtons();
+    const ym = monthInput.value || currentMonth();
+    const vault = readVault();
+    const preserved = vault.expenses.filter((item) => !String(item.expense_date || '').startsWith(ym));
+    const maxId = preserved.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0);
+    const seeded = createMonthlySeedExpenses(ym, maxId + 1);
+    vault.expenses = [...preserved, ...seeded];
+    vault.nextId = maxId + seeded.length + 1;
+    vault.budgets[ym] = 65000;
+    writeVault(vault);
+    state.activeCategory = 'ALL';
+    state.searchQuery = '';
+    searchInput.value = '';
+    await loadDashboard();
+    announce(`Restored demo ledger for ${ym}.`);
   });
 
   expenseForm.addEventListener('submit', async (event) => {
@@ -1072,7 +1327,7 @@
     const id = $('#expense-id').value;
     const title = $('#expense-title').value.trim();
     const category = $('#expense-category').value.trim();
-    const rawAmount = $('#expense-amount').value;
+    const rawAmount = $('#expense-amount').value.trim();
     const amountNum = Number(rawAmount);
     const expenseDate = $('#expense-date').value;
     const notes = $('#expense-notes').value.trim();
@@ -1087,6 +1342,14 @@
     }
     if (!Number.isFinite(amountNum) || amountNum <= 0) {
       showFormError('#expense-form-error', 'Amount must be greater than zero.');
+      return;
+    }
+    if (amountNum > MAX_AMOUNT) {
+      showFormError('#expense-form-error', `Amount cannot exceed ${formatCurrency(MAX_AMOUNT)}.`);
+      return;
+    }
+    if (hasMoreThanTwoDecimals(rawAmount)) {
+      showFormError('#expense-form-error', 'Amount can have at most two decimal places.');
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) {
@@ -1105,6 +1368,20 @@
     try {
       await saveExpenseRecord(id, payload);
       monthInput.value = expenseDate.slice(0, 7);
+
+      // Ensure the newly saved transaction is immediately visible in the ledger
+      if (state.activeCategory !== 'ALL' && state.activeCategory !== category) {
+        state.activeCategory = 'ALL';
+      }
+      if (state.searchQuery.trim()) {
+        const q = state.searchQuery.trim().toLowerCase();
+        const matchesNew = [title, category, notes, expenseDate].some((v) => String(v).toLowerCase().includes(q));
+        if (!matchesNew) {
+          state.searchQuery = '';
+          searchInput.value = '';
+        }
+      }
+
       closeInlineExpenseForm();
       await loadDashboard();
       announce(id ? 'Transaction updated.' : 'Transaction logged to ledger.');
@@ -1117,10 +1394,18 @@
     event.preventDefault();
     showFormError('#budget-form-error', '');
 
-    const rawAmount = $('#budget-input').value;
+    const rawAmount = $('#budget-input').value.trim();
     const amountNum = Number(rawAmount);
     if (!Number.isFinite(amountNum) || amountNum < 0) {
       showFormError('#budget-form-error', 'Budget amount cannot be negative.');
+      return;
+    }
+    if (amountNum > MAX_AMOUNT) {
+      showFormError('#budget-form-error', `Budget cannot exceed ${formatCurrency(MAX_AMOUNT)}.`);
+      return;
+    }
+    if (hasMoreThanTwoDecimals(rawAmount)) {
+      showFormError('#budget-form-error', 'Budget can have at most two decimal places.');
       return;
     }
 
@@ -1160,6 +1445,19 @@
     });
   });
 
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      if (!inlineFormPanel.hidden) {
+        closeInlineExpenseForm();
+      }
+      if (state.pendingDeleteId !== null) {
+        state.pendingDeleteId = null;
+        renderExpenseList();
+      }
+      resetToolbarConfirmButtons();
+    }
+  });
+
   /* ========================================================================
      BOOTSTRAP
      ======================================================================== */
@@ -1175,5 +1473,7 @@
     }
   }
 
+  initScrollMotion();
+  initRevealObserver();
   init();
 })();

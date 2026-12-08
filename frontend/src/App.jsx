@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArcElement,
   CategoryScale,
@@ -24,6 +24,7 @@ ChartJS.register(
   Legend,
 );
 
+const MAX_AMOUNT = 100000000;
 const DEFAULT_CATEGORIES = [
   'Housing',
   'Food & drink',
@@ -65,11 +66,20 @@ function todayMonth() {
   return todayDate().slice(0, 7);
 }
 
+function hasMoreThanTwoDecimals(rawValue) {
+  const str = String(rawValue ?? '').trim();
+  const dot = str.indexOf('.');
+  if (dot === -1) return false;
+  return str.slice(dot + 1).replace(/0+$/, '').length > 2;
+}
+
 function formatCompactCurrency(amount) {
-  const numeric = Number(amount) || 0;
+  const numeric = Number(amount);
+  if (!Number.isFinite(numeric)) return formatter.format(0);
+  const sign = numeric < 0 ? '-' : '';
   const abs = Math.abs(numeric);
-  if (abs >= 10000000) return `₹${(numeric / 10000000).toFixed(2)}Cr`;
-  if (abs >= 1000000) return `₹${(numeric / 100000).toFixed(2)}L`;
+  if (abs >= 10000000) return `${sign}₹${(abs / 10000000).toFixed(2)}Cr`;
+  if (abs >= 1000000) return `${sign}₹${(abs / 100000).toFixed(2)}L`;
   return formatter.format(numeric);
 }
 
@@ -144,6 +154,16 @@ function App() {
   const [formOpen, setFormOpen] = useState(false);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState(null);
+
+  const progressBarRef = useRef(null);
+  const orbVioletRef = useRef(null);
+  const orbMintRef = useRef(null);
+  const orbLavenderRef = useRef(null);
+  const ambientRibbonRef = useRef(null);
+  const ambientScanlinesRef = useRef(null);
+  const heroStreaksRef = useRef(null);
+  const heroRibbonRef = useRef(null);
 
   const showMessage = useCallback((text) => {
     setMessage(text);
@@ -155,6 +175,128 @@ function App() {
     window.setTimeout(() => setErrorMessage(''), 4200);
   }, []);
 
+  /* 60fps scroll-reactive background parallax + navbar scroll progress */
+  useEffect(() => {
+    const reduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let targetScroll = window.scrollY || 0;
+    let currentScroll = targetScroll;
+    let rafId = null;
+
+    const applyTransforms = (scrollPos) => {
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const progress = Math.max(0, Math.min(1, scrollPos / maxScroll));
+
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${progress.toFixed(4)})`;
+      }
+      if (reduced) return;
+
+      if (orbVioletRef.current) {
+        const vx = -progress * 110;
+        const vy = progress * 145;
+        const vScale = 1 + Math.sin(progress * Math.PI) * 0.14;
+        orbVioletRef.current.style.transform = `translate3d(${vx.toFixed(2)}px, ${vy.toFixed(2)}px, 0) scale(${vScale.toFixed(3)})`;
+        orbVioletRef.current.style.opacity = (0.86 - progress * 0.22).toFixed(3);
+      }
+      if (orbMintRef.current) {
+        const mx = progress * 140;
+        const my = -progress * 160;
+        const mScale = 0.94 + Math.sin(progress * Math.PI * 1.15) * 0.18;
+        orbMintRef.current.style.transform = `translate3d(${mx.toFixed(2)}px, ${my.toFixed(2)}px, 0) scale(${mScale.toFixed(3)})`;
+        orbMintRef.current.style.opacity = (0.62 + Math.sin(progress * Math.PI) * 0.34).toFixed(3);
+      }
+      if (orbLavenderRef.current) {
+        const lx = Math.sin(progress * Math.PI * 2) * 70;
+        const ly = -progress * 90;
+        orbLavenderRef.current.style.transform = `translate3d(${lx.toFixed(2)}px, ${ly.toFixed(2)}px, 0)`;
+      }
+      if (ambientRibbonRef.current) {
+        const rx = -progress * 42;
+        const ry = -progress * 88;
+        const rot = (progress - 0.5) * 4.5;
+        ambientRibbonRef.current.style.transform = `translate3d(${rx.toFixed(2)}px, ${ry.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+      }
+      if (ambientScanlinesRef.current) {
+        const sy = (scrollPos * 0.08) % 32;
+        ambientScanlinesRef.current.style.transform = `translate3d(0, ${(-sy).toFixed(2)}px, 0)`;
+      }
+      if (scrollPos < 1100) {
+        if (heroStreaksRef.current) {
+          heroStreaksRef.current.style.transform = `translate3d(${(scrollPos * 0.05).toFixed(2)}px, ${(scrollPos * 0.16).toFixed(2)}px, 0)`;
+        }
+        if (heroRibbonRef.current) {
+          heroRibbonRef.current.style.transform = `translate3d(${(-scrollPos * 0.04).toFixed(2)}px, ${(scrollPos * 0.11).toFixed(2)}px, 0)`;
+        }
+      }
+    };
+
+    const tick = () => {
+      rafId = null;
+      if (document.hidden) return;
+      const delta = targetScroll - currentScroll;
+      if (Math.abs(delta) < 0.25 || reduced) {
+        currentScroll = targetScroll;
+        applyTransforms(currentScroll);
+        return;
+      }
+      currentScroll += delta * 0.14;
+      applyTransforms(currentScroll);
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const onScroll = () => {
+      targetScroll = window.scrollY || 0;
+      if (!rafId) rafId = window.requestAnimationFrame(tick);
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    applyTransforms(targetScroll);
+
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  /* IntersectionObserver scroll-triggered reveals */
+  useEffect(() => {
+    const reduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const targets = Array.from(document.querySelectorAll('[data-reveal]'));
+
+    if (reduced || typeof window.IntersectionObserver !== 'function') {
+      targets.forEach((el) => el.classList.add('is-revealed'));
+      return undefined;
+    }
+
+    document.documentElement.classList.add('motion-ready');
+    const observer = new window.IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-revealed');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.08, rootMargin: '0px 0px -32px 0px' },
+    );
+
+    targets.forEach((el) => {
+      if (!el.classList.contains('is-revealed')) {
+        const delay = Number(el.getAttribute('data-reveal-delay') || 0);
+        el.style.transitionDelay = `${Math.min(200, Math.max(0, delay))}ms`;
+        observer.observe(el);
+      }
+    });
+
+    return () => observer.disconnect();
+  }, [expenses]);
+
   const loadDashboard = useCallback(
     async (overrides = {}) => {
       const targetMonth = overrides.month ?? activeMonth;
@@ -163,6 +305,7 @@ function App() {
 
       setLoading(true);
       setErrorMessage('');
+      setPendingDeleteId(null);
       try {
         const [summaryData, budgetData, expensesData, categoryData, historyData] = await Promise.all([
           api.getSummary(targetMonth),
@@ -335,8 +478,13 @@ function App() {
 
   async function handleSaveBudget(event) {
     event.preventDefault();
+    const numeric = Number(budgetAmount);
+    if (!Number.isFinite(numeric) || numeric < 0 || numeric > MAX_AMOUNT || hasMoreThanTwoDecimals(budgetAmount)) {
+      showError('Enter a valid non-negative budget with up to 2 decimal places.');
+      return;
+    }
     try {
-      await api.saveBudget(activeMonth, Number(budgetAmount));
+      await api.saveBudget(activeMonth, numeric);
       setBudgetModalOpen(false);
       showMessage('Monthly budget saved.');
       await loadDashboard();
@@ -347,10 +495,20 @@ function App() {
 
   async function handleSaveExpense(event) {
     event.preventDefault();
+    const numeric = Number(expenseForm.amount);
+    if (!expenseForm.title.trim() || !expenseForm.category.trim()) {
+      showError('Title and category are required.');
+      return;
+    }
+    if (!Number.isFinite(numeric) || numeric <= 0 || numeric > MAX_AMOUNT || hasMoreThanTwoDecimals(expenseForm.amount)) {
+      showError('Amount must be positive with at most 2 decimal places.');
+      return;
+    }
+
     const payload = {
       title: expenseForm.title.trim(),
       category: expenseForm.category.trim(),
-      amount: Number(expenseForm.amount),
+      amount: numeric,
       expense_date: expenseForm.expense_date,
       notes: expenseForm.notes.trim(),
     };
@@ -363,16 +521,28 @@ function App() {
         await api.createExpense(payload);
         showMessage('Expense recorded.');
       }
+
+      const nextMonth = payload.expense_date.slice(0, 7);
+      const nextCat = activeCategory !== 'ALL' && activeCategory !== payload.category ? 'ALL' : activeCategory;
+      setActiveMonth(nextMonth);
+      setActiveCategory(nextCat);
       setExpenseForm({ ...emptyExpenseForm, expense_date: todayDate() });
       setFormOpen(false);
-      await loadDashboard();
+      await loadDashboard({ month: nextMonth, category: nextCat });
     } catch (error) {
       showError(error.message);
     }
   }
 
   async function handleDeleteExpense(item) {
-    if (!window.confirm(`Delete "${item.title}" (${formatter.format(item.amount)})?`)) return;
+    if (String(pendingDeleteId) !== String(item.id)) {
+      setPendingDeleteId(item.id);
+      window.setTimeout(() => {
+        setPendingDeleteId((prev) => (String(prev) === String(item.id) ? null : prev));
+      }, 4000);
+      return;
+    }
+    setPendingDeleteId(null);
     try {
       await api.deleteExpense(item.id);
       showMessage('Expense deleted.');
@@ -433,6 +603,72 @@ function App() {
 
   return (
     <div id="top">
+      {/* FIXED 60FPS SCROLL-REACTIVE LIQUID LIGHT BACKGROUND */}
+      <div className="ambient-canvas" aria-hidden="true">
+        <div ref={orbVioletRef} className="ambient-layer ambient-orb ambient-orb-violet" />
+        <div ref={orbMintRef} className="ambient-layer ambient-orb ambient-orb-mint" />
+        <div ref={orbLavenderRef} className="ambient-layer ambient-orb ambient-orb-lavender" />
+        <svg
+          ref={ambientRibbonRef}
+          className="ambient-layer ambient-ribbon"
+          viewBox="0 0 1600 900"
+          preserveAspectRatio="xMidYMid slice"
+          fill="none"
+        >
+          <defs>
+            <linearGradient id="reactAmbientCore" x1="120" y1="860" x2="1520" y2="80" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#050409" stopOpacity="0" />
+              <stop offset="30%" stopColor="#120d1f" stopOpacity="0.72" />
+              <stop offset="72%" stopColor="#090812" stopOpacity="0.65" />
+              <stop offset="100%" stopColor="#050508" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="reactAmbientViolet" x1="140" y1="820" x2="1560" y2="60" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#9945ff" stopOpacity="0" />
+              <stop offset="32%" stopColor="#9945ff" stopOpacity="0.52" />
+              <stop offset="68%" stopColor="#dfcdf5" stopOpacity="0.38" />
+              <stop offset="100%" stopColor="#14f195" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="reactAmbientMint" x1="220" y1="880" x2="1580" y2="210" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#14f195" stopOpacity="0" />
+              <stop offset="40%" stopColor="#14f195" stopOpacity="0.38" />
+              <stop offset="76%" stopColor="#9945ff" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#14f195" stopOpacity="0" />
+            </linearGradient>
+            <filter id="reactAmbientBlur" x="-15%" y="-15%" width="130%" height="130%">
+              <feGaussianBlur stdDeviation="20" />
+            </filter>
+          </defs>
+          <path
+            d="M-80 860 C260 670, 490 540, 820 460 C1140 382, 1340 210, 1680 65"
+            stroke="#9945ff"
+            strokeOpacity="0.16"
+            strokeWidth="120"
+            strokeLinecap="round"
+            filter="url(#reactAmbientBlur)"
+          />
+          <path
+            d="M-90 865 C260 675, 495 545, 830 465 C1150 388, 1350 215, 1690 70"
+            stroke="url(#reactAmbientCore)"
+            strokeWidth="92"
+            strokeLinecap="round"
+          />
+          <path
+            d="M-80 822 C266 632, 502 502, 836 422 C1156 346, 1356 172, 1690 28"
+            stroke="url(#reactAmbientViolet)"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M-50 908 C295 720, 530 590, 862 510 C1182 434, 1380 262, 1705 118"
+            stroke="url(#reactAmbientMint)"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+        </svg>
+        <div ref={ambientScanlinesRef} className="ambient-layer ambient-scanlines" />
+        <div className="ambient-vignette" />
+      </div>
+
       {/* STICKY 56PX BLURRED NAVBAR */}
       <header className="navbar">
         <div className="nav-container">
@@ -470,11 +706,16 @@ function App() {
               type="button"
               className="mobile-menu-btn"
               aria-label="Toggle menu"
+              aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((v) => !v)}
             >
               ☰
             </button>
           </div>
+        </div>
+
+        <div className="scroll-progress-track" aria-hidden="true">
+          <div ref={progressBarRef} className="scroll-progress-bar" />
         </div>
 
         {mobileMenuOpen ? (
@@ -489,16 +730,24 @@ function App() {
         ) : null}
       </header>
 
-      <main>
+      <main className="page-main">
         {/* HERO & LIQUID LIGHT STAGE */}
         <section className="hero-stage">
           <div className="liquid-stage" aria-hidden="true">
-            <span className="streak streak-violet-1" />
-            <span className="streak streak-violet-2" />
-            <span className="streak streak-mint-1" />
-            <span className="streak streak-mint-2" />
+            <div ref={heroStreaksRef} className="liquid-streaks">
+              <span className="streak streak-violet-1" />
+              <span className="streak streak-violet-2" />
+              <span className="streak streak-mint-1" />
+              <span className="streak streak-mint-2" />
+            </div>
             <div className="liquid-scanlines" />
-            <svg className="liquid-ribbon" viewBox="0 0 1440 780" preserveAspectRatio="xMidYMax slice" fill="none">
+            <svg
+              ref={heroRibbonRef}
+              className="liquid-ribbon"
+              viewBox="0 0 1440 780"
+              preserveAspectRatio="xMidYMax slice"
+              fill="none"
+            >
               <defs>
                 <linearGradient id="reactRibbonBody" x1="280" y1="740" x2="1410" y2="110" gradientUnits="userSpaceOnUse">
                   <stop offset="0%" stopColor="#050508" />
@@ -634,7 +883,7 @@ function App() {
           </div>
 
           <div className="container">
-            <div className="section-head">
+            <div className="section-head" data-reveal="">
               <h2 className="section-title">
                 <span className="w-med">Live telemetry.</span>{' '}
                 <span className="w-light">Every rupee accounted for.</span>
@@ -649,7 +898,7 @@ function App() {
 
             <div className="proof-enclosure">
               <div className="proof-grid">
-                <article className="proof-cell">
+                <article className="proof-cell" data-reveal="" data-reveal-delay="0">
                   <div className="proof-cell-top">
                     <span className="proof-code">01 // BALANCE</span>
                   </div>
@@ -662,7 +911,7 @@ function App() {
                   </div>
                 </article>
 
-                <article className="proof-cell">
+                <article className="proof-cell" data-reveal="" data-reveal-delay="60">
                   <div className="proof-cell-top">
                     <span className="proof-code">02 // OUTFLOW</span>
                   </div>
@@ -673,7 +922,7 @@ function App() {
                   </div>
                 </article>
 
-                <article className="proof-cell">
+                <article className="proof-cell" data-reveal="" data-reveal-delay="120">
                   <div className="proof-cell-top">
                     <span className="proof-code">03 // RETENTION</span>
                     <span className="state-chip" data-state={budgetState}>
@@ -687,7 +936,7 @@ function App() {
                   </div>
                 </article>
 
-                <article className="proof-cell">
+                <article className="proof-cell" data-reveal="" data-reveal-delay="180">
                   <div className="proof-cell-top">
                     <span className="proof-code">04 // DOMINANT</span>
                   </div>
@@ -726,7 +975,7 @@ function App() {
         {/* INTERACTIVE EXPENSE TERMINAL PANEL */}
         <section id="terminal" className="section-block">
           <div className="container">
-            <div className="section-head">
+            <div className="section-head" data-reveal="">
               <h2 className="section-title">
                 <span className="w-med">Ledger stream.</span>{' '}
                 <span className="w-light">Log, filter, and audit in real time.</span>
@@ -763,6 +1012,7 @@ function App() {
                       <label htmlFor="title">EXPENSE TITLE</label>
                       <input
                         id="title"
+                        maxLength={120}
                         value={expenseForm.title}
                         onChange={(e) => setExpenseForm((prev) => ({ ...prev, title: e.target.value }))}
                         placeholder="e.g. Specialty coffee & groceries"
@@ -775,6 +1025,7 @@ function App() {
                         id="amount"
                         type="number"
                         min="0.01"
+                        max={MAX_AMOUNT}
                         step="0.01"
                         value={expenseForm.amount}
                         onChange={(e) => setExpenseForm((prev) => ({ ...prev, amount: e.target.value }))}
@@ -795,15 +1046,17 @@ function App() {
                       <label htmlFor="category">CATEGORY</label>
                       <input
                         id="category"
+                        maxLength={60}
                         value={expenseForm.category}
                         onChange={(e) => setExpenseForm((prev) => ({ ...prev, category: e.target.value }))}
                         required
                       />
                     </div>
-                    <div className="field field-span-2">
+                    <div className="field field-span-3">
                       <label htmlFor="notes">NOTES (OPTIONAL)</label>
                       <input
                         id="notes"
+                        maxLength={500}
                         value={expenseForm.notes}
                         onChange={(e) => setExpenseForm((prev) => ({ ...prev, notes: e.target.value }))}
                         placeholder="Merchant or split notes"
@@ -885,11 +1138,13 @@ function App() {
                     <span className="scan-dot" aria-hidden="true" />
                     <span className="rail-title">LEDGER // FILTER</span>
                   </div>
-                  <div className="rail-filters">
+                  <div className="rail-filters" role="tablist" aria-label="Filter by category">
                     {railCategories.map((cat) => (
                       <button
                         key={cat}
                         type="button"
+                        role="tab"
+                        aria-selected={activeCategory === cat}
                         className={`rail-filter-btn ${activeCategory === cat ? 'active' : ''}`}
                         onClick={() => setActiveCategory(cat)}
                       >
@@ -928,35 +1183,43 @@ function App() {
                     </button>
                   </div>
                 ) : (
-                  expenses.map((item, index) => (
-                    <article className="expense-row" key={item.id}>
-                      <span className="row-idx">{String(index + 1).padStart(2, '0')}</span>
-                      <div className="row-main">
-                        <span className="row-title">{item.title}</span>
-                        <span className="row-meta">
-                          {item.expense_date}
-                          {item.notes ? ` · ${item.notes}` : ''}
-                        </span>
-                      </div>
-                      <span className="row-amount">{formatter.format(item.amount)}</span>
-                      <div className="row-category-cell">
-                        <span className="cat-dot" style={{ background: categoryColor(item.category, index) }} />
-                        <span className="row-category-tag">{item.category}</span>
-                      </div>
-                      <div className="row-actions">
-                        <button type="button" className="row-action-btn" onClick={() => handleEditExpense(item)}>
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="row-action-btn delete"
-                          onClick={() => handleDeleteExpense(item)}
-                        >
-                          Del
-                        </button>
-                      </div>
-                    </article>
-                  ))
+                  expenses.map((item, index) => {
+                    const isConfirming = String(pendingDeleteId) === String(item.id);
+                    return (
+                      <article
+                        className="expense-row"
+                        key={item.id}
+                        data-reveal=""
+                        data-reveal-delay={Math.min(180, index * 30)}
+                      >
+                        <span className="row-idx">{String(index + 1).padStart(2, '0')}</span>
+                        <div className="row-main">
+                          <span className="row-title">{item.title}</span>
+                          <span className="row-meta">
+                            {item.expense_date}
+                            {item.notes ? ` · ${item.notes}` : ''}
+                          </span>
+                        </div>
+                        <span className="row-amount">{formatter.format(item.amount)}</span>
+                        <div className="row-category-cell">
+                          <span className="cat-dot" style={{ background: categoryColor(item.category, index) }} />
+                          <span className="row-category-tag">{item.category}</span>
+                        </div>
+                        <div className="row-actions">
+                          <button type="button" className="row-action-btn" onClick={() => handleEditExpense(item)}>
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className={`row-action-btn delete ${isConfirming ? 'confirming' : ''}`}
+                            onClick={() => handleDeleteExpense(item)}
+                          >
+                            {isConfirming ? 'Sure?' : 'Del'}
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -966,14 +1229,14 @@ function App() {
         {/* ANALYTICS CHARTS */}
         <section id="analytics" className="section-block">
           <div className="container">
-            <div className="section-head">
+            <div className="section-head" data-reveal="">
               <h2 className="section-title">
                 <span className="w-med">Capital allocation.</span>{' '}
                 <span className="w-light">Category mix &amp; 6-month velocity.</span>
               </h2>
             </div>
 
-            <div className="analytics-grid">
+            <div className="analytics-grid" data-reveal="">
               <article className="analytics-panel">
                 <div>
                   <p className="mono-kicker">DISTRIBUTION // ACTIVE MONTH</p>
@@ -1011,7 +1274,7 @@ function App() {
                 <div className="tools-wireframe" />
               </div>
 
-              <div className="tools-header">
+              <div className="tools-header" data-reveal="">
                 <h2 className="section-title">
                   <span className="w-med">Precision tools.</span>{' '}
                   <span className="w-light">Built for daily financial clarity.</span>
@@ -1022,7 +1285,13 @@ function App() {
               </div>
 
               <div className="action-grid">
-                <button type="button" className="action-tile" onClick={() => setBudgetModalOpen(true)}>
+                <button
+                  type="button"
+                  className="action-tile"
+                  data-reveal=""
+                  data-reveal-delay="0"
+                  onClick={() => setBudgetModalOpen(true)}
+                >
                   <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
                     <rect x="6" y="8" width="28" height="24" rx="4" stroke="#ffffff" strokeWidth="1.6" />
                     <path d="M6 15H34" stroke="#ffffff" strokeWidth="1.6" />
@@ -1035,7 +1304,7 @@ function App() {
                   <span className="action-tile-meta">OPEN PLANNER ↗</span>
                 </button>
 
-                <a className="action-tile" href="#analytics">
+                <a className="action-tile" href="#analytics" data-reveal="" data-reveal-delay="75">
                   <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
                     <circle cx="20" cy="20" r="13" stroke="#ffffff" strokeWidth="1.6" />
                     <path d="M20 7V20L30 26" stroke="#9945ff" strokeWidth="1.8" strokeLinecap="round" />
@@ -1048,7 +1317,13 @@ function App() {
                   <span className="action-tile-meta">VIEW CHARTS ↓</span>
                 </a>
 
-                <button type="button" className="action-tile" onClick={handleExportCsv}>
+                <button
+                  type="button"
+                  className="action-tile"
+                  data-reveal=""
+                  data-reveal-delay="150"
+                  onClick={handleExportCsv}
+                >
                   <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
                     <path
                       d="M20 7V24M20 24L13.5 17.5M20 24L26.5 17.5"
@@ -1167,6 +1442,7 @@ function App() {
                   id="budgetAmount"
                   type="number"
                   min="0"
+                  max={MAX_AMOUNT}
                   step="0.01"
                   value={budgetAmount}
                   onChange={(e) => setBudgetAmount(e.target.value)}
