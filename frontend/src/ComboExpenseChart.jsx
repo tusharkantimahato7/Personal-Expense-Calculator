@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-const COMBO_DURATION = 2.5;
+const COMBO_DURATION = 2.2;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, x) => a + (b - a) * x;
 const P = (t, a, b) => clamp((t - a) / (b - a));
@@ -11,7 +11,7 @@ const easeOutBack = (x) => {
   return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
 };
 
-const currencyFormatter = new Intl.NumberFormat('en-IN', {
+const inrFormatter = new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',
   minimumFractionDigits: 2,
@@ -22,14 +22,14 @@ function round2(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
-function formatCompactCurrency(amount) {
-  const numeric = Number(amount);
-  if (!Number.isFinite(numeric)) return currencyFormatter.format(0);
-  const sign = numeric < 0 ? '-' : '';
-  const abs = Math.abs(numeric);
+function formatCompactINR(amount) {
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return inrFormatter.format(0);
+  const sign = n < 0 ? '-' : '';
+  const abs = Math.abs(n);
   if (abs >= 10000000) return `${sign}₹${(abs / 10000000).toFixed(2)}Cr`;
   if (abs >= 1000000) return `${sign}₹${(abs / 100000).toFixed(2)}L`;
-  return currencyFormatter.format(numeric);
+  return inrFormatter.format(n);
 }
 
 function formatAxisRupee(value) {
@@ -41,7 +41,7 @@ function formatAxisRupee(value) {
   return `₹${Math.round(num)}`;
 }
 
-function shortenSlotLabel(text, maxLen = 8) {
+function shortenLabel(text, maxLen = 9) {
   const clean = String(text || '').trim();
   if (!clean) return '—';
   if (clean.length <= maxLen) return clean;
@@ -67,7 +67,7 @@ function rr(k, x, y, w, h, r) {
   k.closePath();
 }
 
-function seg(k, x0, y0, x1, y1, col, lw = 2.5) {
+function seg(k, x0, y0, x1, y1, col, lw = 1.5) {
   k.strokeStyle = col;
   k.lineWidth = lw;
   k.lineCap = 'round';
@@ -85,62 +85,85 @@ function dot(k, x, y, r, col) {
   k.fill();
 }
 
-// CB = bar % heights from expenses, CL = cumulative/trend % heights
+function drawSmoothSpline(k, pts, progress) {
+  if (pts.length < 2 || progress <= 0) return;
+  const totalSegs = pts.length - 1;
+  const maxSeg = clamp(progress, 0, 1) * totalSegs;
+  const fullCount = Math.floor(maxSeg);
+
+  k.beginPath();
+  k.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 0; i < fullCount; i += 1) {
+    const p0 = pts[i];
+    const p1 = pts[i + 1];
+    const midX = (p0[0] + p1[0]) / 2;
+    k.bezierCurveTo(midX, p0[1], midX, p1[1], p1[0], p1[1]);
+  }
+  if (fullCount < totalSegs) {
+    const frac = maxSeg - fullCount;
+    const p0 = pts[fullCount];
+    const p1 = pts[fullCount + 1];
+    const endX = lerp(p0[0], p1[0], frac);
+    const endY = lerp(p0[1], p1[1], frac);
+    const midX = (p0[0] + endX) / 2;
+    k.bezierCurveTo(midX, p0[1], midX, endY, endX, endY);
+  }
+  k.stroke();
+}
+
 function combo(k, w, h, u, CB, CL, meta = {}) {
   k.clearRect(0, 0, w, h);
   const light = Boolean(meta.light);
-  const gridCol = light ? 'rgba(13, 12, 17, 0.12)' : 'rgba(236, 228, 253, 0.12)';
-  const axisCol = light ? 'rgba(13, 12, 17, 0.28)' : 'rgba(236, 228, 253, 0.25)';
-  const mintCol = light ? '#0bb874' : '#14f195';
-  const mintGlow = light ? 'rgba(11, 184, 116, 0.22)' : 'rgba(20, 241, 149, 0.2)';
-  const mintHover = light ? 'rgba(11, 184, 116, 0.26)' : 'rgba(20, 241, 149, 0.24)';
-  const barFill = light ? 'rgba(124, 42, 232, 0.62)' : 'rgba(153, 69, 255, 0.55)';
-  const barHover = light ? 'rgba(124, 42, 232, 0.86)' : 'rgba(153, 69, 255, 0.78)';
-  const barStroke = light ? 'rgba(124, 42, 232, 0.75)' : 'rgba(171, 102, 255, 0.52)';
-  const barHoverStroke = light ? '#0d0c11' : 'rgba(223, 205, 245, 0.82)';
-  const dotCore = light ? '#ffffff' : '#0d0c11';
-  const labelMuted = light ? 'rgba(75, 72, 89, 0.86)' : 'rgba(171, 171, 186, 0.78)';
-  const labelActive = light ? '#0d0c11' : '#ffffff';
-  const colHighlight = light ? 'rgba(124, 42, 232, 0.06)' : 'rgba(236, 228, 253, 0.045)';
+  const gridCol = light ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.07)';
+  const axisCol = light ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.18)';
+  const mintCol = light ? '#059669' : '#10B981';
+  const mintGlow = light ? 'rgba(5, 150, 105, 0.22)' : 'rgba(16, 185, 129, 0.26)';
+  const violetTop = light ? '#7C3AED' : '#8B5CF6';
+  const violetBot = light ? 'rgba(124, 58, 237, 0.16)' : 'rgba(139, 92, 246, 0.22)';
+  const violetHoverTop = light ? '#6D28D9' : '#A78BFA';
+  const dotCore = light ? '#FFFFFF' : '#0E1117';
+  const labelMuted = light ? '#475569' : '#9CA3AF';
+  const labelActive = light ? '#0F172A' : '#F3F4F6';
+  const colHighlight = light ? 'rgba(124, 58, 237, 0.06)' : 'rgba(139, 92, 246, 0.07)';
 
-  const isNarrow = w < 520;
-  const floor = h - 32;
+  const isNarrow = w < 480;
+  const floor = h - 34;
   const top = 22;
   const sc = (floor - top) / 100;
-  const x0 = isNarrow ? 48 : 64;
-  const x1 = w - (isNarrow ? 48 : 64);
+  const x0 = isNarrow ? 46 : 60;
+  const x1 = w - (isNarrow ? 46 : 60);
 
   for (let i = 1; i <= 3; i += 1) {
     const y = lerp(floor, top, i / 3.4);
-    seg(k, x0 + 4, y, x1 - 4, y, gridCol, 1.5);
+    seg(k, x0 + 2, y, x1 - 2, y, gridCol, 1);
   }
 
-  seg(k, x0, top, x0, floor, axisCol, 2);
-  seg(k, x1, top, x1, floor, mintCol, 2);
-  seg(k, x0, floor, x1, floor, axisCol, 2);
+  seg(k, x0, top, x0, floor, axisCol, 1.5);
+  seg(k, x1, top, x1, floor, mintCol, 1.5);
+  seg(k, x0, floor, x1, floor, axisCol, 1.5);
 
-  const fontSize = isNarrow ? 9 : 10;
+  const fontSize = isNarrow ? 9.5 : 10.5;
   const barCeiling = Number(meta.barCeiling || 0);
   const cumCeiling = Number(meta.cumCeiling || 0);
 
   for (let i = 0; i <= 4; i += 1) {
     const y = lerp(floor, top, i / 4);
-    seg(k, x0 - 7, y, x0, y, axisCol, 2);
-    seg(k, x1, y, x1 + 7, y, mintCol, 2);
+    seg(k, x0 - 5, y, x0, y, axisCol, 1.5);
+    seg(k, x1, y, x1 + 5, y, mintCol, 1.5);
 
     if (i === 0 || i === 2 || i === 4) {
       const frac = i / 4;
-      k.font = `500 ${fontSize}px "IBM Plex Mono", monospace`;
+      k.font = `500 ${fontSize}px "JetBrains Mono", monospace`;
       k.textBaseline = 'middle';
       if (barCeiling > 0) {
         k.fillStyle = labelMuted;
         k.textAlign = 'right';
-        k.fillText(formatAxisRupee(barCeiling * frac), x0 - 11, y);
+        k.fillText(formatAxisRupee(barCeiling * frac), x0 - 9, y);
       }
       if (cumCeiling > 0) {
-        k.fillStyle = light ? '#089e62' : 'rgba(20, 241, 149, 0.82)';
+        k.fillStyle = mintCol;
         k.textAlign = 'left';
-        k.fillText(formatAxisRupee(cumCeiling * frac), x1 + 11, y);
+        k.fillText(formatAxisRupee(cumCeiling * frac), x1 + 9, y);
       }
     }
   }
@@ -148,10 +171,10 @@ function combo(k, w, h, u, CB, CL, meta = {}) {
   if (!CB.length) return;
 
   const slot = (x1 - x0) / CB.length;
-  const bw = Math.min(36, Math.max(10, slot * 0.55));
+  const bw = Math.min(44, Math.max(14, slot * 0.52));
   const activeIndex = Number.isInteger(meta.activeIndex) ? meta.activeIndex : -1;
-  const barStep = CB.length > 1 ? Math.min(0.1, 0.68 / (CB.length - 1)) : 0;
-  const dotStep = CL.length > 1 ? Math.min(0.14, 0.85 / (CL.length - 1)) : 0;
+  const barStep = CB.length > 1 ? Math.min(0.1, 0.56 / (CB.length - 1)) : 0;
+  const dotStep = CL.length > 1 ? Math.min(0.12, 0.68 / (CL.length - 1)) : 0;
 
   if (activeIndex >= 0 && activeIndex < CB.length) {
     const colX = x0 + slot * activeIndex;
@@ -160,71 +183,64 @@ function combo(k, w, h, u, CB, CL, meta = {}) {
   }
 
   CB.forEach((v, i) => {
-    const t0 = 0.2 + i * barStep;
-    const p = easeOut(P(u, t0, t0 + 0.36));
+    const t0 = 0.14 + i * barStep;
+    const p = easeOut(P(u, t0, t0 + 0.38));
     if (p <= 0) return;
-    const hh = Math.max(2, v * sc * p);
+    const hh = Math.max(4, v * sc * p);
     const bx = x0 + slot * (i + 0.5) - bw / 2;
+    const by = floor - hh;
     const isHovered = i === activeIndex;
-    rr(k, bx, floor - hh, bw, hh, 4);
-    k.fillStyle = isHovered ? barHover : barFill;
+
+    const grad = k.createLinearGradient(0, by, 0, floor);
+    grad.addColorStop(0, isHovered ? violetHoverTop : violetTop);
+    grad.addColorStop(1, violetBot);
+    k.fillStyle = grad;
+
+    rr(k, bx, by, bw, hh, 5);
     k.fill();
-    k.strokeStyle = isHovered ? barHoverStroke : barStroke;
-    k.lineWidth = 1;
+
+    k.strokeStyle = isHovered ? labelActive : 'rgba(139, 92, 246, 0.58)';
+    k.lineWidth = isHovered ? 1.5 : 1;
     k.stroke();
   });
 
   const pts = CL.map((v, i) => [x0 + slot * (i + 0.5), floor - v * sc]);
   if (pts.length > 1) {
-    const pl = P(u, 0.9, 1.7) * (pts.length - 1);
-    if (pl > 0) {
-      const drawTrendPath = () => {
-        k.beginPath();
-        k.moveTo(pts[0][0], pts[0][1]);
-        const n = Math.floor(pl);
-        for (let i = 1; i <= n; i += 1) {
-          k.lineTo(pts[i][0], pts[i][1]);
-        }
-        if (n < pts.length - 1) {
-          const f = pl - n;
-          k.lineTo(lerp(pts[n][0], pts[n + 1][0], f), lerp(pts[n][1], pts[n + 1][1], f));
-        }
-        k.stroke();
-      };
-
+    const splineProg = P(u, 0.72, 1.58);
+    if (splineProg > 0) {
+      k.save();
       k.lineJoin = 'round';
       k.lineCap = 'round';
       k.strokeStyle = mintGlow;
-      k.lineWidth = 7;
-      drawTrendPath();
+      k.lineWidth = 7.5;
+      drawSmoothSpline(k, pts, splineProg);
 
       k.strokeStyle = mintCol;
-      k.lineWidth = 3;
-      drawTrendPath();
+      k.lineWidth = 2.8;
+      drawSmoothSpline(k, pts, splineProg);
+      k.restore();
     }
   }
 
   pts.forEach(([x, y], i) => {
-    const s = easeOutBack(P(u, 0.85 + i * dotStep, 1.05 + i * dotStep));
+    const s = easeOutBack(P(u, 0.75 + i * dotStep, 0.96 + i * dotStep));
     if (s > 0) {
       const isHovered = i === activeIndex;
-      if (isHovered) {
-        dot(k, x, y, 10.5 * s, mintHover);
-      }
-      dot(k, x, y, (isHovered ? 7.2 : 6) * s, mintCol);
-      dot(k, x, y, (isHovered ? 3 : 2.5) * s, dotCore);
+      if (isHovered) dot(k, x, y, 10.5 * s, mintGlow);
+      dot(k, x, y, (isHovered ? 6.8 : 5.5) * s, mintCol);
+      dot(k, x, y, (isHovered ? 2.8 : 2.3) * s, dotCore);
     }
   });
 
   const labels = Array.isArray(meta.labels) ? meta.labels : [];
-  const maxChars = slot < 44 ? 4 : (slot < 64 ? 6 : 9);
-  k.font = `500 ${fontSize}px "IBM Plex Mono", monospace`;
+  const maxChars = slot < 48 ? 5 : (slot < 72 ? 8 : 11);
+  k.font = `500 ${fontSize}px "JetBrains Mono", monospace`;
   k.textAlign = 'center';
   k.textBaseline = 'top';
   labels.forEach((label, i) => {
     const cx = x0 + slot * (i + 0.5);
     k.fillStyle = i === activeIndex ? labelActive : labelMuted;
-    k.fillText(shortenSlotLabel(label, maxChars), cx, floor + 11);
+    k.fillText(shortenLabel(label, maxChars), cx, floor + 11);
   });
 }
 
@@ -241,17 +257,8 @@ function buildComboSeries(items, mode, budget) {
 
   if (!valid.length) {
     return {
-      CB: [],
-      CL: [],
-      labels: [],
-      fullLabels: [],
-      rawBars: [],
-      rawCum: [],
-      barCeiling: 0,
-      cumCeiling: 0,
-      peakAmount: 0,
-      peakLabel: '',
-      totalAmount: 0,
+      CB: [], CL: [], labels: [], fullLabels: [], rawBars: [], rawCum: [],
+      barCeiling: 0, cumCeiling: 0, peakAmount: 0, peakLabel: '', totalAmount: 0,
     };
   }
 
@@ -261,39 +268,31 @@ function buildComboSeries(items, mode, budget) {
     valid.forEach((item) => {
       map.set(item.category, round2((map.get(item.category) || 0) + item.amount));
     });
-    const sorted = Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
-    if (sorted.length > 8) {
-      const head = sorted.slice(0, 7);
-      const rest = round2(sorted.slice(7).reduce((sum, [, val]) => sum + val, 0));
-      head.push(['Other+', rest]);
-      buckets = head.map(([label, amount]) => ({ label, fullLabel: label, amount }));
-    } else {
-      buckets = sorted.map(([label, amount]) => ({ label, fullLabel: label, amount }));
-    }
+    buckets = Array.from(map.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([label, amount]) => ({ label, fullLabel: label, amount }));
   } else {
-    const chronological = [...valid].sort(
+    const chrono = [...valid].sort(
       (a, b) => a.expense_date.localeCompare(b.expense_date) || a.id - b.id,
     );
-    if (chronological.length <= 10) {
-      buckets = chronological.map((item) => ({
+    if (chrono.length <= 8) {
+      buckets = chrono.map((item) => ({
         label: item.title.split(/\s+/)[0] || item.expense_date.slice(5),
         fullLabel: `${item.title} (${item.expense_date.slice(5)})`,
         amount: item.amount,
       }));
     } else {
       const byDay = new Map();
-      chronological.forEach((item) => {
-        const dayKey = item.expense_date || 'Unknown';
+      chrono.forEach((item) => {
+        const dayKey = item.expense_date || 'Other';
         const prev = byDay.get(dayKey) || { amount: 0, count: 0 };
         byDay.set(dayKey, { amount: round2(prev.amount + item.amount), count: prev.count + 1 });
       });
-      buckets = Array.from(byDay.entries())
-        .slice(-10)
-        .map(([dayKey, info]) => ({
-          label: dayKey.slice(5),
-          fullLabel: `${dayKey} (${info.count} ${info.count === 1 ? 'entry' : 'entries'})`,
-          amount: info.amount,
-        }));
+      buckets = Array.from(byDay.entries()).slice(-8).map(([dayKey, info]) => ({
+        label: dayKey.slice(5),
+        fullLabel: `${dayKey} (${info.count} txns)`,
+        amount: info.amount,
+      }));
     }
   }
 
@@ -316,15 +315,15 @@ function buildComboSeries(items, mode, budget) {
 
   const budgetNum = Number(budget || 0);
   const barCeiling = rawBars.length === 1 && budgetNum > 0
-    ? Math.max(peakAmount / 0.92, budgetNum * 0.45)
-    : Math.max(peakAmount / 0.92, 1);
+    ? Math.max(peakAmount / 0.9, budgetNum * 0.45)
+    : Math.max(peakAmount / 0.9, 1);
 
-  const cumCeiling = budgetNum > 0 && totalAmount >= budgetNum * 0.12
-    ? Math.max(totalAmount, budgetNum) / 0.95
-    : Math.max(totalAmount, 1) / 0.94;
+  const cumCeiling = budgetNum > 0 && totalAmount >= budgetNum * 0.15
+    ? Math.max(totalAmount, budgetNum) / 0.94
+    : Math.max(totalAmount, 1) / 0.92;
 
-  const CB = rawBars.map((val) => clamp((val / barCeiling) * 100, 4, 96));
-  const CL = rawCum.map((val) => clamp((val / cumCeiling) * 100, 4, 98));
+  const CB = rawBars.map((val) => clamp((val / barCeiling) * 100, 5, 96));
+  const CL = rawCum.map((val) => clamp((val / cumCeiling) * 100, 6, 97));
 
   return {
     CB,
@@ -342,16 +341,15 @@ function buildComboSeries(items, mode, budget) {
 }
 
 export default function ComboExpenseChart({ expenses, budget, animationTick = 0, theme = 'dark' }) {
-  const [mode, setMode] = useState('recent');
+  const [mode, setMode] = useState('category');
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [pointerPos, setPointerPos] = useState({ x: 16, y: 16 });
   const [replayCount, setReplayCount] = useState(0);
 
-  const panelRef = useRef(null);
   const stageRef = useRef(null);
   const canvasRef = useRef(null);
   const rafRef = useRef(null);
   const uRef = useRef(COMBO_DURATION);
-  const enteredViewRef = useRef(false);
   const activeIndexRef = useRef(-1);
   const themeRef = useRef(theme);
   themeRef.current = theme;
@@ -368,9 +366,7 @@ export default function ComboExpenseChart({ expenses, budget, animationTick = 0,
   }, [activeIndex]);
 
   useEffect(() => {
-    if (activeIndex >= series.CB.length) {
-      setActiveIndex(-1);
-    }
+    if (activeIndex >= series.CB.length) setActiveIndex(-1);
   }, [activeIndex, series.CB.length]);
 
   const paintFrame = useCallback((uValue) => {
@@ -380,26 +376,22 @@ export default function ComboExpenseChart({ expenses, budget, animationTick = 0,
     const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
     if (!ctx) return;
 
-    const w = Math.max(260, Math.round((stage.clientWidth || 760) - 28));
-    const h = Math.max(190, Math.round((stage.clientHeight || 296) - 20));
+    const w = Math.max(260, Math.round(stage.clientWidth || 640));
+    const h = Math.max(200, Math.round(stage.clientHeight || 296));
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const targetW = Math.round(w * dpr);
     const targetH = Math.round(h * dpr);
-
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
     }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    if (typeof ctx.setTransform === 'function') {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-
-    const currentSeries = seriesRef.current;
-    combo(ctx, w, h, uValue, currentSeries.CB, currentSeries.CL, {
-      labels: currentSeries.labels,
-      barCeiling: currentSeries.barCeiling,
-      cumCeiling: currentSeries.cumCeiling,
+    const cur = seriesRef.current;
+    combo(ctx, w, h, uValue, cur.CB, cur.CL, {
+      labels: cur.labels,
+      barCeiling: cur.barCeiling,
+      cumCeiling: cur.cumCeiling,
       activeIndex: activeIndexRef.current,
       light: themeRef.current === 'light',
     });
@@ -410,19 +402,15 @@ export default function ComboExpenseChart({ expenses, budget, animationTick = 0,
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
-
     const reduced = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
     if (reduced || !seriesRef.current.CB.length) {
       uRef.current = COMBO_DURATION;
       paintFrame(COMBO_DURATION);
       return;
     }
-
     uRef.current = 0;
     const startTs = performance.now();
-
     const step = (now) => {
       const elapsed = Math.min(COMBO_DURATION, Math.max(0, (now - startTs) / 1000));
       uRef.current = elapsed;
@@ -434,80 +422,23 @@ export default function ComboExpenseChart({ expenses, budget, animationTick = 0,
         uRef.current = COMBO_DURATION;
       }
     };
-
     rafRef.current = window.requestAnimationFrame(step);
   }, [paintFrame]);
 
   useEffect(() => {
-    if (!series.CB.length) {
-      if (rafRef.current !== null) {
-        window.cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      uRef.current = COMBO_DURATION;
-      paintFrame(COMBO_DURATION);
-      return;
-    }
-
-    if (enteredViewRef.current || animationTick > 0 || replayCount > 0) {
-      enteredViewRef.current = true;
-      runAnimation();
-    } else {
-      uRef.current = 0;
-      paintFrame(0);
-    }
-  }, [series, animationTick, replayCount, paintFrame, runAnimation]);
+    runAnimation();
+    return () => {
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+    };
+  }, [series, animationTick, replayCount, runAnimation]);
 
   useEffect(() => {
     paintFrame(uRef.current);
   }, [activeIndex, theme, paintFrame]);
 
   useEffect(() => {
-    const panel = panelRef.current;
     const stage = stageRef.current;
-    if (!panel || !stage) return undefined;
-
-    const triggerEnter = () => {
-      if (enteredViewRef.current) return;
-      enteredViewRef.current = true;
-      if (seriesRef.current.CB.length) {
-        runAnimation();
-      }
-    };
-
-    const onScrollCheck = () => {
-      if (enteredViewRef.current) {
-        window.removeEventListener('scroll', onScrollCheck);
-        return;
-      }
-      const rect = panel.getBoundingClientRect();
-      if (rect.top <= (window.innerHeight || 900) + 40 || rect.bottom <= 0) {
-        triggerEnter();
-        window.removeEventListener('scroll', onScrollCheck);
-      }
-    };
-
-    let io = null;
-    if ('IntersectionObserver' in window) {
-      io = new window.IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              triggerEnter();
-              io.disconnect();
-              window.removeEventListener('scroll', onScrollCheck);
-            }
-          });
-        },
-        { threshold: 0.12, rootMargin: '0px 0px -20px 0px' },
-      );
-      io.observe(panel);
-      window.addEventListener('scroll', onScrollCheck, { passive: true });
-    } else {
-      triggerEnter();
-    }
-
-    const fallbackTimer = window.setTimeout(onScrollCheck, 800);
+    if (!stage) return undefined;
     const onResize = () => paintFrame(uRef.current);
     let ro = null;
     if (typeof window.ResizeObserver === 'function') {
@@ -515,114 +446,111 @@ export default function ComboExpenseChart({ expenses, budget, animationTick = 0,
       ro.observe(stage);
     }
     window.addEventListener('resize', onResize, { passive: true });
-    window.addEventListener('orientationchange', onResize, { passive: true });
-
     return () => {
-      window.clearTimeout(fallbackTimer);
-      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
-      if (io) io.disconnect();
       if (ro) ro.disconnect();
-      window.removeEventListener('scroll', onScrollCheck);
       window.removeEventListener('resize', onResize);
-      window.removeEventListener('orientationchange', onResize);
     };
-  }, [paintFrame, runAnimation]);
+  }, [paintFrame]);
 
   const handlePointer = (event) => {
     const canvas = canvasRef.current;
-    if (!canvas || !series.CB.length) return;
+    const stage = stageRef.current;
+    if (!canvas || !stage || !series.CB.length) return;
     const rect = canvas.getBoundingClientRect();
     if (!rect.width) return;
     const px = event.clientX - rect.left;
-    const isNarrow = rect.width < 520;
-    const x0 = isNarrow ? 48 : 64;
-    const x1 = rect.width - (isNarrow ? 48 : 64);
+    const py = event.clientY - rect.top;
+    const isNarrow = rect.width < 480;
+    const x0 = isNarrow ? 46 : 60;
+    const x1 = rect.width - (isNarrow ? 46 : 60);
     const slot = (x1 - x0) / series.CB.length;
     if (px < x0 || px > x1 || slot <= 0) {
       setActiveIndex(-1);
       return;
     }
-    setActiveIndex(clamp(Math.floor((px - x0) / slot), 0, series.CB.length - 1));
+    const idx = clamp(Math.floor((px - x0) / slot), 0, series.CB.length - 1);
+    setActiveIndex(idx);
+    setPointerPos({
+      x: clamp(px + 12, 10, Math.max(10, (stage.clientWidth || 500) - 210)),
+      y: clamp(py - 54, 10, 190),
+    });
   };
+
+  const activeTooltip = useMemo(() => {
+    if (activeIndex < 0 || activeIndex >= series.CB.length) return null;
+    const pct = series.totalAmount > 0 ? (series.rawBars[activeIndex] / series.totalAmount) * 100 : 0;
+    return {
+      label: series.fullLabels[activeIndex],
+      pct: pct.toFixed(1),
+      bar: inrFormatter.format(series.rawBars[activeIndex]),
+      cum: inrFormatter.format(series.rawCum[activeIndex]),
+    };
+  }, [activeIndex, series]);
 
   const readoutText = useMemo(() => {
     if (!series.CB.length) return 'AWAITING TRANSACTIONS';
-    if (activeIndex >= 0 && activeIndex < series.CB.length) {
-      const pct = series.totalAmount > 0 ? (series.rawCum[activeIndex] / series.totalAmount) * 100 : 0;
-      return `${series.fullLabels[activeIndex].toUpperCase()} · ${currencyFormatter.format(series.rawBars[activeIndex])}  |  CUMULATIVE ${currencyFormatter.format(series.rawCum[activeIndex])} (${pct.toFixed(0)}%)`;
+    if (activeTooltip) {
+      return `${activeTooltip.label.toUpperCase()} · ${activeTooltip.bar} (${activeTooltip.pct}%) | CUM ${activeTooltip.cum}`;
     }
-    return `PEAK ${shortenSlotLabel(series.peakLabel, 20).toUpperCase()} · ${currencyFormatter.format(series.peakAmount)}  |  HOVER OR TAP BARS`;
-  }, [series, activeIndex]);
+    return `PEAK ${shortenLabel(series.peakLabel, 18).toUpperCase()} · ${inrFormatter.format(series.peakAmount)}  |  HOVER OR TAP BARS`;
+  }, [series, activeTooltip]);
 
   return (
-    <div
-      ref={panelRef}
-      id="spend-velocity"
-      className="combo-telemetry-panel"
-      data-reveal=""
-      aria-labelledby="combo-chart-title"
-    >
-      <div className="combo-panel-head">
-        <div className="combo-head-copy">
-          <p className="mono-kicker combo-kicker">
-            <span className="scan-dot" aria-hidden="true" />
-            TELEMETRY // LIVE SPEND VELOCITY
+    <article id="spend-velocity" className="glass-card combo-panel" aria-labelledby="combo-chart-title">
+      <header className="panel-head">
+        <div>
+          <p className="card-kicker">
+            <span className="live-dot-mint" aria-hidden="true" />
+            COMBO TELEMETRY // CANVAS 2D
           </p>
-          <h3 id="combo-chart-title" className="combo-title">Expense bars &amp; cumulative trend</h3>
+          <h3 id="combo-chart-title" className="card-heading">Expense Bars &amp; Cumulative Spline</h3>
         </div>
-
-        <div className="combo-head-controls">
-          <div className="combo-mode-group" role="tablist" aria-label="Combo chart grouping">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'recent'}
-              className={`combo-mode-btn ${mode === 'recent' ? 'active' : ''}`}
-              onClick={() => {
-                setMode('recent');
-                setActiveIndex(-1);
-                setReplayCount((c) => c + 1);
-              }}
-            >
-              RECENT FLOW
-            </button>
+        <div className="panel-controls">
+          <div className="segmented-tabs" role="tablist" aria-label="Combo chart grouping">
             <button
               type="button"
               role="tab"
               aria-selected={mode === 'category'}
-              className={`combo-mode-btn ${mode === 'category' ? 'active' : ''}`}
+              className={`seg-btn ${mode === 'category' ? 'is-active' : ''}`}
               onClick={() => {
                 setMode('category');
                 setActiveIndex(-1);
                 setReplayCount((c) => c + 1);
               }}
             >
-              BY CATEGORY
+              By Category
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'recent'}
+              className={`seg-btn ${mode === 'recent' ? 'is-active' : ''}`}
+              onClick={() => {
+                setMode('recent');
+                setActiveIndex(-1);
+                setReplayCount((c) => c + 1);
+              }}
+            >
+              Recent Flow
             </button>
           </div>
           <button
             type="button"
-            className="btn-ghost-mono combo-replay-btn"
-            title="Replay 2.5s combo chart animation"
+            className="btn-icon-mono"
+            title="Replay bar and spline animation"
             onClick={() => setReplayCount((c) => c + 1)}
           >
-            ↻ REPLAY
+            ↻ Replay
           </button>
         </div>
-      </div>
+      </header>
 
-      <div className="combo-legend-strip">
-        <div className="combo-legend-items">
-          <span className="combo-legend-item">
-            <span className="combo-swatch combo-swatch-bar" aria-hidden="true" />
-            <span>EXPENSE BARS (₹)</span>
-          </span>
-          <span className="combo-legend-item">
-            <span className="combo-swatch combo-swatch-line" aria-hidden="true" />
-            <span>CUMULATIVE TREND</span>
-          </span>
+      <div className="combo-legend-bar">
+        <div className="legend-items">
+          <span className="legend-chip"><span className="swatch-violet" aria-hidden="true" />Expense Bars (₹)</span>
+          <span className="legend-chip"><span className="swatch-mint" aria-hidden="true" />Cumulative Spline</span>
         </div>
-        <p className="combo-readout" aria-live="polite">{readoutText}</p>
+        <p className="combo-readout mono-num" aria-live="polite">{readoutText}</p>
       </div>
 
       <div ref={stageRef} className="combo-canvas-stage">
@@ -630,34 +558,39 @@ export default function ComboExpenseChart({ expenses, budget, animationTick = 0,
           ref={canvasRef}
           className="combo-canvas"
           role="img"
-          aria-label="Animated bar and cumulative spending trend chart reflecting active expenses"
+          aria-label="Interactive Canvas 2D bar and cumulative spending spline chart"
           onPointerMove={handlePointer}
           onPointerDown={handlePointer}
           onPointerLeave={() => setActiveIndex(-1)}
         />
+        {activeTooltip ? (
+          <div className="canvas-tooltip mono-num" style={{ left: pointerPos.x, top: pointerPos.y }}>
+            <div style={{ fontWeight: 600 }}>{activeTooltip.label} · {activeTooltip.pct}%</div>
+            <div style={{ color: '#10B981' }}>Bar: {activeTooltip.bar} · Cum: {activeTooltip.cum}</div>
+          </div>
+        ) : null}
         {!series.CB.length ? (
-          <div className="combo-empty-overlay">
-            <p className="mono-kicker">NO DATA IN VIEW</p>
-            <strong>Record an expense to ignite live bars &amp; trend</strong>
-            <span>Adding, editing, or deleting entries above automatically replays the spend velocity graph.</span>
+          <div className="canvas-empty-overlay">
+            <span className="card-kicker">AWAITING ENTRIES</span>
+            <strong>Record an expense to render spend velocity</strong>
           </div>
         ) : null}
       </div>
 
-      <div className="combo-footer-bar">
-        <div className="combo-stat">
-          <span className="combo-stat-label">PEAK BAR</span>
-          <strong className="combo-stat-value">{formatCompactCurrency(series.peakAmount)}</strong>
+      <footer className="combo-stats-footer">
+        <div className="mini-stat">
+          <span className="mini-stat-label">PEAK BAR</span>
+          <strong className="mini-stat-value mono-num">{formatCompactINR(series.peakAmount)}</strong>
         </div>
-        <div className="combo-stat">
-          <span className="combo-stat-label">CUMULATIVE SPEND</span>
-          <strong className="combo-stat-value combo-stat-mint">{formatCompactCurrency(series.totalAmount)}</strong>
+        <div className="mini-stat">
+          <span className="mini-stat-label">CUMULATIVE</span>
+          <strong className="mini-stat-value mono-num stat-accent-mint">{formatCompactINR(series.totalAmount)}</strong>
         </div>
-        <div className="combo-stat">
-          <span className="combo-stat-label">ACTIVE SLOTS</span>
-          <strong className="combo-stat-value">{String(series.CB.length).padStart(2, '0')}</strong>
+        <div className="mini-stat">
+          <span className="mini-stat-label">ACTIVE SLOTS</span>
+          <strong className="mini-stat-value mono-num">{String(series.CB.length).padStart(2, '0')}</strong>
         </div>
-      </div>
-    </div>
+      </footer>
+    </article>
   );
 }
