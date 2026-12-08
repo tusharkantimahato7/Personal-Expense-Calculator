@@ -160,19 +160,22 @@ body.intro-active {
 
 .kinetic-skip-btn {
   position: absolute;
-  top: max(20px, env(safe-area-inset-top));
-  right: max(20px, env(safe-area-inset-right));
-  z-index: 3;
-  height: 34px;
-  padding: 0 14px;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  right: max(22px, env(safe-area-inset-right));
+  z-index: 4;
+  height: 36px;
+  padding: 0 16px;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(236, 228, 253, 0.2);
-  background: rgba(13, 12, 17, 0.84);
+  border: 1px solid rgba(236, 228, 253, 0.22);
+  background: rgba(13, 12, 17, 0.86);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: var(--color-muted);
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.12em;
+  text-transform: uppercase;
   transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
 }
 
@@ -180,19 +183,20 @@ body.intro-active {
 .kinetic-skip-btn:active {
   color: var(--color-white);
   border-color: rgba(20, 241, 149, 0.55);
-  background: rgba(20, 241, 149, 0.12);
+  background: rgba(20, 241, 149, 0.14);
 }
 
 .kinetic-intro-stage {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 1120px;
+  max-width: 1240px;
+  padding: 0 clamp(10px, 2.5vw, 32px);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: clamp(18px, 3vh, 28px);
+  gap: clamp(20px, 3.2vh, 34px);
 }
 
 .kinetic-intro-kicker {
@@ -203,31 +207,37 @@ body.intro-active {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.18em;
   color: var(--color-scan-mint);
   text-transform: uppercase;
 }
 
 .kinetic-intro-sentence {
   margin: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(10px, 1.8vh, 18px);
-  font-family: var(--font-sans);
-  font-size: clamp(1.9rem, 5.2vw, 4.4rem);
+  gap: clamp(10px, 1.8vh, 20px);
+  font-family: 'Orange Avenue', 'OrangeAvenue', 'Bodoni Moda', 'Cinzel Decorative', 'Playfair Display', Georgia, serif;
+  font-size: clamp(2.4rem, 6.2vw, 5.6rem);
   line-height: 1.12;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.02em;
+  font-optical-sizing: auto;
+  font-variant-ligatures: common-ligatures discretionary-ligatures;
+  font-feature-settings: "liga" 1, "dlig" 1;
   color: var(--color-white);
 }
 
 .intro-line {
+  width: 100%;
+  max-width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  column-gap: 0.28em;
-  row-gap: 0.18em;
+  column-gap: 0.26em;
+  row-gap: 0.14em;
 }
 
 .intro-frag {
@@ -236,18 +246,21 @@ body.intro-active {
 }
 
 .intro-frag-light {
-  font-weight: 300;
-  color: rgba(236, 228, 253, 0.8);
+  font-weight: 400;
+  font-style: italic;
+  color: rgba(236, 228, 253, 0.86);
+  letter-spacing: -0.01em;
 }
 
 .intro-frag-med {
-  font-weight: 500;
+  font-weight: 700;
   color: var(--color-white);
+  letter-spacing: -0.025em;
 }
 
 .intro-svg-wave {
   display: inline-block;
-  height: 0.78em;
+  height: 0.68em;
   width: auto;
   margin-right: 0.12em;
   flex-shrink: 0;
@@ -256,28 +269,53 @@ body.intro-active {
 }
 
 .intro-brand-word {
+  position: relative;
   display: inline-flex;
   align-items: baseline;
-  font-weight: 500;
+  font-weight: 700;
+  letter-spacing: 0.01em;
   color: var(--color-white);
-  transition: text-shadow 0.45s ease;
+  padding: 0 0.05em;
+}
+
+.intro-shimmer-sweep {
+  position: absolute;
+  top: -18%;
+  bottom: -18%;
+  left: 0;
+  width: 46%;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    105deg,
+    rgba(20, 241, 149, 0) 0%,
+    rgba(20, 241, 149, 0.52) 38%,
+    rgba(223, 205, 245, 0.72) 52%,
+    rgba(153, 69, 255, 0.56) 68%,
+    rgba(153, 69, 255, 0) 100%
+  );
+  mix-blend-mode: screen;
+  border-radius: 999px;
+  will-change: transform, opacity;
 }
 
 .intro-frag-char {
   display: inline-block;
-  font-weight: 500;
+  font-weight: 700;
   color: var(--color-white);
 }
 
 .intro-brand-word.is-joined .intro-frag-char {
-  background: linear-gradient(95deg, #ffffff 8%, #dfcdf5 48%, #14f195 100%);
+  background: linear-gradient(100deg, #9945ff 0%, #dfcdf5 26%, #ffffff 48%, #14f195 74%, #9945ff 100%);
+  background-size: 240% 100%;
+  background-position: 100% 50%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
 .intro-brand-word.is-joined {
-  filter: drop-shadow(0 0 18px rgba(20, 241, 149, 0.38)) drop-shadow(0 0 28px rgba(153, 69, 255, 0.44));
+  filter: drop-shadow(0 0 20px rgba(20, 241, 149, 0.42)) drop-shadow(0 0 34px rgba(153, 69, 255, 0.48));
 }
 
 .kinetic-intro-bar-track {

@@ -2760,7 +2760,7 @@
   });
 
   /* ========================================================================
-     PAGE-OPEN KINETIC INTRO OVERLAY (FRAGMENTED -> JOINED -> DISSOLVE)
+     PAGE-OPEN KINETIC INTRO OVERLAY (7.0s ORANGE AVENUE EDITORIAL SEQUENCE)
      ======================================================================== */
 
   function initKineticIntroOverlay() {
@@ -2772,8 +2772,10 @@
     const kicker = $('#kinetic-intro-kicker');
     const wave = $('#kinetic-intro-wave');
     const brandWord = $('#kinetic-brand-word');
+    const shimmerSweep = $('#kinetic-shimmer-sweep');
     const bar = $('#kinetic-intro-bar');
     const frags = $$('#kinetic-intro-overlay .intro-frag');
+    const brandChars = $$('#kinetic-brand-word .intro-frag-char');
 
     let dismissed = false;
     let activeTimeline = null;
@@ -2807,7 +2809,7 @@
         gsapLib.to(overlay, {
           opacity: 0,
           yPercent: -4,
-          duration: 0.28,
+          duration: 0.3,
           ease: 'power2.out',
           force3D: true,
           onComplete: dismissOverlay,
@@ -2835,7 +2837,7 @@
     document.addEventListener('keydown', onIntroKeydown);
 
     // Hard fail-safe watchdog guarantees overlay can never trap clicks
-    safetyTimer = setTimeout(dismissOverlay, 3800);
+    safetyTimer = setTimeout(dismissOverlay, 8400);
 
     const gsapLib = window.gsap;
     if (!gsapLib || typeof gsapLib.timeline !== 'function') {
@@ -2844,17 +2846,18 @@
       if (bar) setGpuTransform(bar, 'scaleX(1)');
       setTimeout(() => {
         if (!dismissed) overlay.classList.add('is-leaving');
-      }, 1900);
-      setTimeout(dismissOverlay, 2500);
+      }, 6100);
+      setTimeout(dismissOverlay, 7000);
       return;
     }
 
-    const isCompact = (window.innerWidth || 1280) < 768;
-    const spread = Math.max(0.42, Math.min(1, (window.innerWidth || 1280) / 1100));
-    const startBlur = isCompact ? 'blur(5px)' : 'blur(8px)';
+    const vw = window.innerWidth || 1280;
+    const isCompact = vw < 768;
+    const spread = Math.max(0.36, Math.min(1, vw / 1180));
+    const startBlur = isCompact ? 'blur(4px)' : 'blur(6px)';
 
-    // Step 1 (0.0s): Scattered, rotated, blurred & reversed fragments
-    frags.forEach((frag) => {
+    // Phase 1 Initial Setup (0.0s): Scattered, rotated, subtly blurred & reversed fragments
+    const fragVectors = frags.map((frag) => {
       const fx = Number(frag.dataset?.fx || 0) * spread;
       const fy = Number(frag.dataset?.fy || 0) * spread;
       const fr = Number(frag.dataset?.fr || 0);
@@ -2864,20 +2867,24 @@
         y: fy,
         rotation: fr,
         scaleX: flip ? -1 : 1,
-        opacity: 0.2,
+        opacity: 0.25,
         filter: startBlur,
         force3D: true,
       });
+      return { frag, fx, fy, fr };
     });
 
     if (wave) {
-      gsapLib.set(wave, { opacity: 0.15, scaleX: -0.65, y: 22, force3D: true });
+      gsapLib.set(wave, { opacity: 0.2, scaleX: -0.65, y: 24, force3D: true });
     }
     if (kicker) {
-      gsapLib.set(kicker, { opacity: 0, y: -8, force3D: true });
+      gsapLib.set(kicker, { opacity: 0, y: -10, force3D: true });
     }
     if (bar) {
       gsapLib.set(bar, { scaleX: 0, force3D: true });
+    }
+    if (shimmerSweep) {
+      gsapLib.set(shimmerSweep, { opacity: 0, xPercent: -80, force3D: true });
     }
 
     const tl = gsapLib.timeline({
@@ -2885,14 +2892,32 @@
     });
     activeTimeline = tl;
 
+    // Progress timeline runs smoothly across 0.0s -> 6.1s
     if (bar) {
-      tl.to(bar, { scaleX: 1, duration: 2.2, ease: 'power1.inOut', force3D: true }, 0);
+      tl.to(bar, { scaleX: 1, duration: 6.1, ease: 'power1.inOut', force3D: true }, 0);
     }
     if (kicker) {
-      tl.to(kicker, { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out', force3D: true }, 0.12);
+      tl.to(kicker, { opacity: 1, y: 0, duration: 0.85, ease: 'power2.out', force3D: true }, 0.2);
     }
 
-    // Step 2 (0.3s -> 1.6s): Magnetic snap, un-reverse, un-blur & full joint
+    // Phase 1 (0.0s -> 1.2s): Slow atmospheric drift of scattered, reversed fragments
+    fragVectors.forEach(({ frag, fx, fy, fr }) => {
+      tl.to(
+        frag,
+        {
+          x: fx * 0.86,
+          y: fy * 0.86,
+          rotation: fr * 0.82,
+          opacity: 0.34,
+          duration: 1.2,
+          ease: 'sine.inOut',
+          force3D: true,
+        },
+        0,
+      );
+    });
+
+    // Phase 2 (1.2s -> 4.6s): Slow 3.4s magnetic convergence into unified Orange Avenue headline
     if (frags.length) {
       tl.to(
         frags,
@@ -2903,12 +2928,12 @@
           scaleX: 1,
           opacity: 1,
           filter: 'blur(0px)',
-          duration: 1.08,
-          stagger: { amount: 0.22, from: 'edges' },
-          ease: 'expo.out',
+          duration: 2.85,
+          stagger: { amount: 0.55, from: 'edges' },
+          ease: 'power3.inOut',
           force3D: true,
         },
-        0.3,
+        1.2,
       );
     }
 
@@ -2919,32 +2944,51 @@
           opacity: 1,
           scaleX: 1,
           y: 0,
-          duration: 0.85,
-          ease: 'expo.out',
+          duration: 2.8,
+          ease: 'power3.inOut',
           force3D: true,
         },
-        0.55,
+        1.4,
       );
     }
 
     if (brandWord) {
       tl.call(() => {
         brandWord.classList.add('is-joined');
-      }, null, 1.45);
+      }, null, 4.45);
     }
 
-    // Step 3 (2.2s -> 2.8s): Hold beat then smooth curtain dissolve to reveal Spendbook
+    // Phase 3 (4.6s -> 6.1s): 1.5s hold & luminous mint-to-violet light sweep across Spendbook
+    if (brandChars.length) {
+      tl.to(
+        brandChars,
+        {
+          backgroundPosition: '0% 50%',
+          duration: 1.45,
+          ease: 'power2.inOut',
+        },
+        4.6,
+      );
+    }
+
+    if (shimmerSweep) {
+      tl.to(shimmerSweep, { opacity: 0.85, duration: 0.45, ease: 'power2.out', force3D: true }, 4.6);
+      tl.to(shimmerSweep, { xPercent: 180, duration: 1.4, ease: 'power2.inOut', force3D: true }, 4.6);
+      tl.to(shimmerSweep, { opacity: 0, duration: 0.45, ease: 'power2.in', force3D: true }, 5.55);
+    }
+
+    // Phase 4 (6.1s -> 7.0s): Smooth curtain dissolve to reveal live Spendbook project
     if (stage) {
       tl.to(
         stage,
         {
-          y: -18,
+          y: -22,
           opacity: 0,
-          duration: 0.42,
-          ease: 'power2.in',
+          duration: 0.65,
+          ease: 'power2.inOut',
           force3D: true,
         },
-        2.2,
+        6.1,
       );
     }
 
@@ -2952,12 +2996,12 @@
       overlay,
       {
         opacity: 0,
-        yPercent: -6,
-        duration: 0.6,
+        yPercent: -5,
+        duration: 0.9,
         ease: 'power3.inOut',
         force3D: true,
       },
-      2.2,
+      6.1,
     );
   }
 
