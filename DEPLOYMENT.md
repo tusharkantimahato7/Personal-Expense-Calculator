@@ -6,6 +6,8 @@ This guide covers deploying the production **Flask + SQLite (integer paise) + Va
 - **Single-owner password authentication**, CSRF protection, login rate limiting, and security headers.
 - **Automatic GitHub push deployment** (`VS Code → pytest → git push origin main → GitHub Actions → Live URL updated`).
 
+Stillbook is available at `/stillbook/` on the Flask host; the original dashboard remains at `/`. The deployment must include the tracked `docs/` files alongside `app.py`. GitHub Pages serves only the static page and cannot supply its Flask API or SQLite database.
+
 ---
 
 ## 1. Hosting Architecture & Free-Tier Reality
@@ -106,7 +108,7 @@ chmod 700 ~/data ~/backups
    ```
 
 What happens automatically on every push to `main`:
-1. GitHub Actions runs `pip-audit -r requirements.txt` and the full `pytest` suite (`41` tests).
+1. GitHub Actions runs `pip-audit -r requirements.txt` and the configured `pytest` suite.
 2. If tests pass, `scripts/deploy_pythonanywhere.py` uploads only tracked runtime files (`app.py`, `wsgi.py`, `templates/*`, `static/*`, `scripts/*`, etc.) to `/home/<username>/Personal-Expense-Calculator`.
 3. Persistent data (`/home/<username>/data/expenses.db`) and `.env` are **excluded by code and tested in CI**, so deployments never reset or overwrite your database.
 4. The script triggers PythonAnywhere's `/reload/` API and verifies `GET https://<PA_DOMAIN>/api/health` returns `{"status": "ok"}`.

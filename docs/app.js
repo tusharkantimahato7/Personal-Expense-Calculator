@@ -14,6 +14,7 @@
     csrfToken: '',
     authEnabled: false,
     loading: false,
+    ready: false,
   };
 
   const select = (selector) => document.querySelector(selector);
@@ -22,6 +23,7 @@
   const budgetDialog = select('#budget-dialog');
   const workspaceError = select('#workspace-error');
   const syncStatus = select('#sync-status');
+  let toastTimer;
 
   const todayDate = () => {
     const value = new Date();
@@ -42,9 +44,10 @@
 
   const announce = (message) => {
     const node = select('#announcement');
-    if (node) {
-      node.textContent = message;
-    }
+    node.textContent = message;
+    node.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { node.hidden = true; }, 3500);
   };
 
   const setSyncStatus = (message, tone = 'idle') => {
@@ -56,39 +59,31 @@
   };
 
   const setWorkspaceError = (message) => {
-    if (!workspaceError) {
-      return;
+    select('#error-box').hidden = !message;
+    workspaceError.textContent = message || '';
+  };
+
+  const showError = (error, form = null) => {
+    const message = error.status === 401
+      ? 'Your session has expired. Sign in again to continue.'
+      : (error.message || 'Could not connect. Please try again.');
+    if (form) {
+      const target = form.querySelector('.form-error');
+      target.textContent = message;
+      target.hidden = false;
+    } else {
+      setWorkspaceError(message);
     }
-    if (!message) {
-      workspaceError.hidden = true;
-      workspaceError.textContent = '';
-      return;
-    }
-    workspaceError.hidden = false;
-    workspaceError.textContent = message;
+    setSyncStatus('Not synced', 'error');
   };
 
   const setLoading = (loading) => {
     state.loading = loading;
-    const controls = document.querySelectorAll('button, input, select');
+    const controls = document.querySelectorAll('.workspace button, .workspace input, dialog button[type="submit"]');
     controls.forEach((element) => {
-      if (element.id === 'month' || element.classList.contains('close-dialog')) {
-        return;
-      }
-      if (loading) {
-        element.setAttribute('aria-busy', 'true');
-      } else {
-        element.removeAttribute('aria-busy');
-      }
+      element.disabled = loading || (!state.ready && element.id !== 'retry-sync' && element.id !== 'month');
     });
-    setSyncStatus(loading ? 'Syncing…' : 'Synced', loading ? 'loading' : 'ok');
-  };
-
-  const getApiBaseUrl = () => {
-    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
-      return '';
-    }
-    return 'http://127.0.0.1:5000';
+    if (loading) setSyncStatus('Syncing…', 'loading');
   };
 
   async function request(path, options = {}) {
@@ -101,11 +96,12 @@
       headers['X-CSRF-Token'] = state.csrfToken;
     }
 
-    const response = await fetch(`${getApiBaseUrl()}${path}`, {
-      credentials: 'same-origin',
-      ...options,
-      headers,
-    });
+    let response;
+    try {
+      response = await fetch(path, { credentials: 'same-origin', ...options, headers });
+    } catch (error) {
+      throw new Error('Can’t reach Stillbook. Check your connection and try again.');
+    }
 
     let payload = null;
     try {
@@ -115,7 +111,7 @@
     }
 
     if (!response.ok) {
-      const message = payload?.error || `Request failed with status ${response.status}`;
+      const message = payload?.error || (response.status === 404 ? 'The Stillbook backend is unavailable. Open the app through Flask.' : `Request failed with status ${response.status}`);
       const details = new Error(message);
       details.status = response.status;
       throw details;
@@ -146,13 +142,26 @@
 
     select('#remaining-label').textContent = remainingLabel;
     select('#donut-total').textContent = formatCurrency(summary.total_expenditure);
+    const utilization = Number(summary.budget_utilization) || 0;
+    const progress = select('.progress-track');
+    const capped = Math.min(100, Math.max(0, utilization));
+    progress.setAttribute('aria-valuenow', String(capped));
+    progress.setAttribute('aria-valuetext', summary.monthly_budget > 0 ? `${utilization}% of budget used` : 'No budget set');
+    select('#progress-fill').style.width = `${capped}%`;
+    select('#progress-fill').classList.toggle('over-budget', utilization >= 100);
+    select('#progress-percent').textContent = summary.monthly_budget > 0 ? `${utilization.toFixed(0)}%` : '—';
+    select('#progress-description').textContent = summary.monthly_budget > 0
+      ? `${formatCurrency(summary.total_expenditure)} of ${formatCurrency(summary.monthly_budget)} spent`
+      : 'Set a monthly budget to see your progress.';
   }
 
   function renderExpenseList() {
     const list = select('#expense-list');
     list.replaceChildren();
 
-    if (!state.expenses.length) {
+    const query = select('#expense-search').value.trim().toLocaleLowerCase();
+    const filtered = state.expenses.filter((item) => [item.title, item.category, item.notes].some((value) => String(value || '').toLocaleLowerCase().includes(query)));
+    if (!filtered.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
 
@@ -161,21 +170,21 @@
       icon.textContent = '✳';
 
       const title = document.createElement('strong');
-      title.textContent = 'A fresh page awaits';
+      title.textContent = query ? 'No matching transactions' : 'A fresh page awaits';
 
       const copy = document.createElement('span');
-      copy.textContent = 'Add your first expense to see it here.';
+      copy.textContent = query ? 'Try another search.' : 'Add your first expense to see it here.';
 
       empty.append(icon, title, copy);
       list.append(empty);
       return;
     }
 
-    state.expenses.forEach((item) => {
+    filtered.forEach((item) => {
       const row = document.createElement('div');
       row.className = 'expense-row';
 
-      const categoryIndex = Math.max(0, categories.indexOf(item.category));
+      const categoryIndex = categories.indexOf(item.category);
       const categoryIcon = document.createElement('span');
       categoryIcon.className = 'expense-category-icon';
       categoryIcon.textContent = icons[categoryIndex] || icons[icons.length - 1];
@@ -185,7 +194,7 @@
       const title = document.createElement('strong');
       title.textContent = item.title;
       const details = document.createElement('small');
-      details.textContent = `${item.category} · ${item.expense_date}`;
+      details.textContent = `${item.category} · ${item.expense_date}${item.notes ? ` · ${item.notes}` : ''}`;
       info.append(title, details);
 
       const value = document.createElement('span');
@@ -216,7 +225,7 @@
           announce('Expense deleted.');
           await loadDashboard();
         } catch (error) {
-          setWorkspaceError(error.message);
+          showError(error);
         } finally {
           setLoading(false);
         }
@@ -233,10 +242,7 @@
     const legend = select('#legend');
     legend.replaceChildren();
 
-    const valuesByCategory = categories.map((name) => {
-      const index = state.categoryLabels.findIndex((value) => value === name);
-      return index >= 0 ? Number(state.categoryValues[index] || 0) : 0;
-    });
+    const valuesByCategory = state.categoryValues.map((value) => Number(value) || 0);
 
     const total = valuesByCategory.reduce((sum, value) => sum + value, 0);
 
@@ -252,7 +258,7 @@
     const stops = valuesByCategory.map((amount, index) => {
       const start = position;
       position += (amount / total) * 100;
-      return `${colors[index]} ${start}% ${position}%`;
+      return `${colors[index % colors.length]} ${start}% ${position}%`;
     });
 
     donut.style.background = `conic-gradient(${stops.join(',')})`;
@@ -263,8 +269,8 @@
       }
 
       const item = document.createElement('span');
-      item.textContent = categories[index];
-      item.style.setProperty('--legend-color', colors[index]);
+      item.textContent = `${state.categoryLabels[index]} · ${formatCurrency(amount)}`;
+      item.style.setProperty('--legend-color', colors[index % colors.length]);
       legend.append(item);
     });
   }
@@ -278,30 +284,25 @@
   function openExpenseDialog(expense = null) {
     const form = select('#expense-form');
     form.reset();
+    form.querySelector('.form-error').hidden = true;
 
     select('#expense-id').value = expense?.id || '';
     select('#expense-dialog-title').textContent = expense ? 'Edit expense' : 'Add an expense';
     select('#expense-title').value = expense?.title || '';
     select('#expense-amount').value = expense ? Number(expense.amount).toFixed(2) : '';
-    select('#expense-date').value = expense?.expense_date || todayDate();
+    select('#expense-date').value = expense?.expense_date || (monthInput.value === todayDate().slice(0, 7) ? todayDate() : `${monthInput.value}-01`);
     select('#expense-category').value = expense?.category || categories[0];
+    select('#expense-notes').value = expense?.notes || '';
 
     expenseDialog.showModal();
     select('#expense-title').focus();
   }
 
   async function loadSession() {
-    try {
-      const data = await request('/api/session');
-      state.csrfToken = String(data?.csrf_token || '');
-      state.authEnabled = Boolean(data?.auth_enabled);
-    } catch (error) {
-      state.csrfToken = '';
-      state.authEnabled = false;
-      if (window.location.protocol === 'file:') {
-        setWorkspaceError('Stillbook is running as a static file. Start Flask and open the Stillbook Flask route to connect the backend.');
-      }
-    }
+    const data = await request('/api/session');
+    state.csrfToken = String(data?.csrf_token || '');
+    state.authEnabled = Boolean(data?.auth_enabled);
+    document.querySelectorAll('.sign-out').forEach((button) => { button.hidden = !state.authEnabled; });
   }
 
   async function loadDashboard() {
@@ -312,20 +313,39 @@
 
     setWorkspaceError('');
 
-    const [summary, budget, expenses, category] = await Promise.all([
-      request(`/api/summary?month=${encodeURIComponent(month)}`),
-      request(`/api/budget?month=${encodeURIComponent(month)}`),
-      request(`/api/expenses?month=${encodeURIComponent(month)}`),
-      request(`/api/charts/category?month=${encodeURIComponent(month)}`),
-    ]);
+    state.ready = false;
+    let summary, budget, expenses, category;
+    try {
+      [summary, budget, expenses, category] = await Promise.all([
+        request(`/api/summary?month=${encodeURIComponent(month)}`),
+        request(`/api/budget?month=${encodeURIComponent(month)}`),
+        request(`/api/expenses?month=${encodeURIComponent(month)}`),
+        request(`/api/charts/category?month=${encodeURIComponent(month)}`),
+      ]);
+    } catch (error) {
+      state.expenses = [];
+      ['#budget-total', '#spent-total', '#remaining-total', '#donut-total', '#progress-percent'].forEach((selector) => { select(selector).textContent = '—'; });
+      select('#expense-count').textContent = 'Data unavailable';
+      select('#remaining-label').textContent = 'Reconnect to view your balance';
+      select('#progress-description').textContent = 'Reconnect to view your budget.';
+      select('#progress-fill').style.width = '0%';
+      select('.progress-track').setAttribute('aria-valuenow', '0');
+      select('.progress-track').setAttribute('aria-valuetext', 'Data unavailable');
+      select('#expense-list').replaceChildren();
+      select('#legend').replaceChildren();
+      select('#donut').style.background = '#343137';
+      throw error;
+    }
 
     state.summary = summary;
     state.budget = Number(budget.amount || 0);
     state.expenses = Array.isArray(expenses.items) ? expenses.items : [];
     state.categoryLabels = Array.isArray(category.labels) ? category.labels : [];
     state.categoryValues = Array.isArray(category.values) ? category.values : [];
+    state.ready = true;
 
     renderAll();
+    setSyncStatus('Up to date', 'ok');
   }
 
   document.querySelectorAll('.add-expense').forEach((button) => {
@@ -348,6 +368,20 @@
       }
     });
   });
+  document.querySelectorAll('.mobile-nav a').forEach((link) => {
+    link.addEventListener('click', () => { select('.mobile-nav').open = false; });
+  });
+  select('#expense-search').addEventListener('input', renderExpenseList);
+  document.querySelectorAll('.sign-out').forEach((button) => {
+    button.addEventListener('click', async () => {
+      try {
+        await request('/logout', { method: 'POST' });
+        window.location.assign('/login');
+      } catch (error) {
+        showError(error);
+      }
+    });
+  });
 
   monthInput.value = todayDate().slice(0, 7);
   monthInput.addEventListener('change', async () => {
@@ -358,13 +392,14 @@
       setLoading(true);
       await loadDashboard();
     } catch (error) {
-      setWorkspaceError(error.message);
+      showError(error);
     } finally {
       setLoading(false);
     }
   });
 
   select('#budget-open').addEventListener('click', () => {
+    select('#budget-form .form-error').hidden = true;
     select('#budget-input').value = Number(state.budget || 0).toFixed(2);
     budgetDialog.showModal();
     select('#budget-input').focus();
@@ -379,7 +414,7 @@
         method: 'POST',
         body: JSON.stringify({
           month: monthInput.value,
-          amount: Number(select('#budget-input').value),
+          amount: select('#budget-input').value,
         }),
       });
 
@@ -387,7 +422,7 @@
       announce('Budget saved.');
       await loadDashboard();
     } catch (error) {
-      setWorkspaceError(error.message);
+      showError(error, budgetDialog.open ? select('#budget-form') : null);
     } finally {
       setLoading(false);
     }
@@ -400,9 +435,9 @@
     const payload = {
       title: select('#expense-title').value.trim(),
       category: select('#expense-category').value,
-      amount: Number(select('#expense-amount').value),
+      amount: select('#expense-amount').value,
       expense_date: select('#expense-date').value,
-      notes: '',
+      notes: select('#expense-notes').value.trim(),
     };
 
     try {
@@ -413,30 +448,27 @@
       });
 
       expenseDialog.close();
+      monthInput.value = payload.expense_date.slice(0, 7);
       announce(id ? 'Expense updated.' : 'Expense added.');
       await loadDashboard();
     } catch (error) {
-      setWorkspaceError(error.message);
+      showError(error, expenseDialog.open ? select('#expense-form') : null);
     } finally {
       setLoading(false);
     }
   });
 
-  (async () => {
+  async function connect() {
     try {
       setLoading(true);
       await loadSession();
       await loadDashboard();
-      setSyncStatus('Synced with Flask API', 'ok');
     } catch (error) {
-      if (error.status === 401) {
-        setWorkspaceError('Authentication is required. Please log in at /login and reopen /stillbook.');
-      } else {
-        setWorkspaceError(error.message);
-      }
-      setSyncStatus('Sync failed', 'error');
+      showError(error);
     } finally {
       setLoading(false);
     }
-  })();
+  }
+  select('#retry-sync').addEventListener('click', connect);
+  connect();
 })();

@@ -222,6 +222,8 @@ def create_app() -> Flask:
         if not session.get("authenticated"):
             if request.path.startswith("/api/"):
                 return jsonify({"error": "Authentication required"}), 401
+            if request.path == "/stillbook" or request.path.startswith("/stillbook/"):
+                session["after_login"] = "stillbook"
             return redirect(url_for("login_page"))
 
         if request.method in {"POST", "PUT", "DELETE", "PATCH"}:
@@ -316,12 +318,13 @@ def create_app() -> Flask:
         configured_hash = get_configured_password_hash()
         if password and configured_hash and check_password_hash(configured_hash, password):
             _FAILED_LOGINS.pop(ip, None)
+            return_to_stillbook = session.get("after_login") == "stillbook"
             session.clear()
             session["authenticated"] = True
             csrf_token = get_or_create_csrf_token()
             if request.is_json:
                 return jsonify({"message": "Logged in", "csrf_token": csrf_token})
-            return redirect(url_for("index"))
+            return redirect(url_for("stillbook_page" if return_to_stillbook else "index"))
 
         _record_failed_login(ip)
         message = "Invalid password"
