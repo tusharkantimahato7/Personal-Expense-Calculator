@@ -11,6 +11,18 @@ venv/
 node_modules/
 dist/
 backups/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.bak
+*.pem
+*.key
+*.p12
+*.pfx
+backend/src/Attached Element Context from Integrated.txt
 instance/*.db
 instance/*.db-journal
 instance/*.db-wal
