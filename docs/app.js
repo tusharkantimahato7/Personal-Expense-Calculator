@@ -1,474 +1,1179 @@
 (() => {
   'use strict';
 
-  const categories = ['Food & drink', 'Shopping', 'Transport', 'Home', 'Health', 'Other'];
-  const colors = ['#b9a2d0', '#a8beb3', '#d2ad97', '#aaa8c4', '#b9b99a', '#8e8a91'];
-  const icons = ['✳', '◇', '↗', '⌂', '✚', '·'];
+  const STORAGE_KEY = 'stillbook_luminous_vault_v1';
+  const DEFAULT_CATEGORIES = [
+    'Housing',
+    'Food & drink',
+    'Transport',
+    'Utilities',
+    'Shopping',
+    'Health',
+    'Other',
+  ];
+
+  const CATEGORY_COLORS = {
+    'Housing': '#9945ff',
+    'Food & drink': '#14f195',
+    'Transport': '#dfcdf5',
+    'Utilities': '#55e9ab',
+    'Shopping': '#ab66ff',
+    'Health': '#f48252',
+    'Other': '#8c8c8c',
+  };
+
+  const FALLBACK_PALETTE = ['#14f195', '#9945ff', '#dfcdf5', '#55e9ab', '#ab66ff', '#f48252', '#ff754a'];
 
   const state = {
+    mode: 'local', // 'api' | 'local'
     expenses: [],
     budget: 0,
     summary: null,
     categoryLabels: [],
     categoryValues: [],
+    activeCategory: 'ALL',
+    searchQuery: '',
+    sortBy: 'date-desc',
     csrfToken: '',
     authEnabled: false,
     loading: false,
     ready: false,
   };
 
-  const select = (selector) => document.querySelector(selector);
-  const monthInput = select('#month');
-  const expenseDialog = select('#expense-dialog');
-  const budgetDialog = select('#budget-dialog');
-  const workspaceError = select('#workspace-error');
-  const syncStatus = select('#sync-status');
-  let toastTimer;
+  const $ = (selector) => document.querySelector(selector);
+  const $$ = (selector) => Array.from(document.querySelectorAll(selector));
 
-  const todayDate = () => {
-    const value = new Date();
-    const year = value.getFullYear();
-    const month = String(value.getMonth() + 1).padStart(2, '0');
-    const day = String(value.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
+  const monthInput = $('#month');
+  const budgetDialog = $('#budget-dialog');
+  const inlineFormPanel = $('#inline-form-panel');
+  const toggleInlineFormBtn = $('#toggle-inline-form');
+  const expenseForm = $('#expense-form');
+  const budgetForm = $('#budget-form');
+  const searchInput = $('#expense-search');
+  const sortSelect = $('#expense-sort');
+  const clearFiltersBtn = $('#clear-filters-btn');
+  const resetDemoBtn = $('#reset-demo-btn');
+  const mobileMenuToggle = $('#mobile-menu-toggle');
+  const mobileDrawer = $('#mobile-drawer');
 
-  const formatCurrency = (amount) => {
+  let toastTimer = null;
+
+  /* ========================================================================
+     UTILITIES
+     ======================================================================== */
+
+  function todayDate() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function currentMonth() {
+    return todayDate().slice(0, 7);
+  }
+
+  function round2(value) {
+    return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+  }
+
+  function formatCurrency(amount) {
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency: 'INR',
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(Number(amount) || 0);
-  };
+  }
 
-  const announce = (message) => {
-    const node = select('#announcement');
-    node.textContent = message;
-    node.hidden = false;
+  function formatCompactCurrency(amount) {
+    const numeric = Number(amount) || 0;
+    const abs = Math.abs(numeric);
+    if (abs >= 10000000) {
+      return `₹${(numeric / 10000000).toFixed(2)}Cr`;
+    }
+    if (abs >= 1000000) {
+      return `₹${(numeric / 100000).toFixed(2)}L`;
+    }
+    return formatCurrency(numeric);
+  }
+
+  function categoryColor(name, index = 0) {
+    if (CATEGORY_COLORS[name]) {
+      return CATEGORY_COLORS[name];
+    }
+    let hash = index;
+    for (let i = 0; i < String(name).length; i += 1) {
+      hash = (hash * 31 + String(name).charCodeAt(i)) % FALLBACK_PALETTE.length;
+    }
+    return FALLBACK_PALETTE[Math.abs(hash) % FALLBACK_PALETTE.length];
+  }
+
+  function daysRemainingInMonth(ym) {
+    const [yearStr, monthStr] = String(ym || currentMonth()).split('-');
+    const year = Number(yearStr);
+    const month = Number(monthStr);
+    if (!year || !month) return 1;
+
+    const totalDays = new Date(year, month, 0).getDate();
+    const now = new Date();
+    const nowYm = currentMonth();
+
+    if (ym === nowYm) {
+      return Math.max(1, totalDays - now.getDate() + 1);
+    }
+    return totalDays;
+  }
+
+  function announce(message) {
+    const toast = $('#announcement');
+    if (!toast) return;
+    toast.textContent = message;
+    toast.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { node.hidden = true; }, 3500);
-  };
+    toastTimer = setTimeout(() => {
+      toast.hidden = true;
+    }, 3200);
+  }
 
-  const setSyncStatus = (message, tone = 'idle') => {
-    if (!syncStatus) {
-      return;
-    }
-    syncStatus.textContent = message;
-    syncStatus.dataset.tone = tone;
-  };
+  function setSyncBadge(label, tone = 'ok') {
+    const pill = $('#sync-status');
+    const text = $('#sync-label');
+    if (pill) pill.dataset.tone = tone;
+    if (text) text.textContent = label;
+  }
 
-  const setWorkspaceError = (message) => {
-    select('#error-box').hidden = !message;
-    workspaceError.textContent = message || '';
-  };
+  function setWorkspaceError(message) {
+    const box = $('#error-box');
+    const msg = $('#workspace-error');
+    if (!box || !msg) return;
+    box.hidden = !message;
+    msg.textContent = message || '';
+  }
 
-  const showError = (error, form = null) => {
-    const message = error.status === 401
-      ? 'Your session has expired. Sign in again to continue.'
-      : (error.message || 'Could not connect. Please try again.');
-    if (form) {
-      const target = form.querySelector('.form-error');
-      target.textContent = message;
-      target.hidden = false;
-    } else {
-      setWorkspaceError(message);
-    }
-    setSyncStatus('Not synced', 'error');
-  };
+  function showFormError(elementId, message) {
+    const el = $(elementId);
+    if (!el) return;
+    el.textContent = message || '';
+    el.hidden = !message;
+  }
 
-  const setLoading = (loading) => {
-    state.loading = loading;
-    const controls = document.querySelectorAll('.workspace button, .workspace input, dialog button[type="submit"]');
-    controls.forEach((element) => {
-      element.disabled = loading || (!state.ready && element.id !== 'retry-sync' && element.id !== 'month');
-    });
-    if (loading) setSyncStatus('Syncing…', 'loading');
-  };
+  /* ========================================================================
+     LOCAL VAULT (localStorage) ENGINE FOR GITHUB PAGES
+     ======================================================================== */
 
-  async function request(path, options = {}) {
-    const headers = {
-      'Content-Type': 'application/json',
-      ...options.headers,
+  function createSeedData(ym) {
+    const [y, m] = ym.split('-');
+    const clampDay = (day) => {
+      const maxD = new Date(Number(y), Number(m), 0).getDate();
+      const todayD = ym === currentMonth() ? new Date().getDate() : maxD;
+      const d = Math.min(day, Math.max(1, todayD));
+      return `${ym}-${String(d).padStart(2, '0')}`;
     };
 
-    if (state.csrfToken && ['POST', 'PUT', 'DELETE', 'PATCH'].includes((options.method || 'GET').toUpperCase())) {
+    return {
+      nextId: 8,
+      budgets: {
+        [ym]: 65000,
+      },
+      expenses: [
+        {
+          id: 1,
+          title: 'Apartment rent & maintenance',
+          category: 'Housing',
+          amount: 21500,
+          expense_date: clampDay(2),
+          notes: 'Monthly lease autopay',
+        },
+        {
+          id: 2,
+          title: 'Weekly grocery & produce haul',
+          category: 'Food & drink',
+          amount: 4680,
+          expense_date: clampDay(4),
+          notes: 'Fresh vegetables, coffee beans, dairy',
+        },
+        {
+          id: 3,
+          title: 'Fiber broadband & electricity bill',
+          category: 'Utilities',
+          amount: 3290,
+          expense_date: clampDay(5),
+          notes: '300 Mbps fiber + BESCOM statement',
+        },
+        {
+          id: 4,
+          title: 'Metro pass & cab commutes',
+          category: 'Transport',
+          amount: 2140,
+          expense_date: clampDay(6),
+          notes: 'Smart card recharge + airport ride',
+        },
+        {
+          id: 5,
+          title: 'Specialty coffee & team lunch',
+          category: 'Food & drink',
+          amount: 1640,
+          expense_date: clampDay(7),
+          notes: 'Roastery pour-over & bowls',
+        },
+        {
+          id: 6,
+          title: 'Gym membership & physio check',
+          category: 'Health',
+          amount: 1950,
+          expense_date: clampDay(8),
+          notes: 'Strength studio monthly pass',
+        },
+        {
+          id: 7,
+          title: 'USB-C hub & desk accessories',
+          category: 'Shopping',
+          amount: 1280,
+          expense_date: clampDay(9),
+          notes: 'Workspace cable management',
+        },
+      ],
+    };
+  }
+
+  function readVault() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.expenses) && parsed.budgets && typeof parsed.budgets === 'object') {
+          return parsed;
+        }
+      }
+    } catch (_error) {
+      // Fallback to fresh seed if localStorage is restricted
+    }
+    const seed = createSeedData(monthInput.value || currentMonth());
+    writeVault(seed);
+    return seed;
+  }
+
+  function writeVault(vault) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(vault));
+    } catch (_error) {
+      // Ignore quota/private-mode errors gracefully
+    }
+  }
+
+  function computeLocalDashboard(ym) {
+    const vault = readVault();
+    const monthlyExpenses = vault.expenses
+      .filter((item) => String(item.expense_date || '').startsWith(ym))
+      .sort((a, b) => String(b.expense_date).localeCompare(String(a.expense_date)) || Number(b.id) - Number(a.id));
+
+    const budget = Number(vault.budgets[ym] ?? 0);
+    const totalSpent = round2(monthlyExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0));
+    const remaining = round2(budget - totalSpent);
+    const utilization = budget > 0 ? round2((totalSpent / budget) * 100) : 0;
+    const highest = monthlyExpenses.length
+      ? round2(Math.max(...monthlyExpenses.map((e) => Number(e.amount || 0))))
+      : 0;
+    const average = monthlyExpenses.length ? round2(totalSpent / monthlyExpenses.length) : 0;
+
+    let warningState = 'healthy';
+    if (budget > 0 && utilization >= 100) {
+      warningState = 'critical';
+    } else if (budget > 0 && utilization >= 80) {
+      warningState = 'warning';
+    }
+
+    const catMap = new Map();
+    monthlyExpenses.forEach((item) => {
+      const cat = item.category || 'Other';
+      catMap.set(cat, round2((catMap.get(cat) || 0) + Number(item.amount || 0)));
+    });
+
+    const sortedCats = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]);
+
+    return {
+      summary: {
+        month: ym,
+        monthly_budget: budget,
+        total_expenditure: totalSpent,
+        remaining_balance: remaining,
+        budget_utilization: utilization,
+        highest_expense: highest,
+        average_expense: average,
+        expense_count: monthlyExpenses.length,
+        warning_state: warningState,
+      },
+      budget,
+      expenses: monthlyExpenses,
+      categoryLabels: sortedCats.map(([label]) => label),
+      categoryValues: sortedCats.map(([, val]) => val),
+    };
+  }
+
+  /* ========================================================================
+     FLASK API CLIENT (USED WHEN SERVED FROM /stillbook)
+     ======================================================================== */
+
+  async function apiRequest(path, options = {}) {
+    const headers = {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    };
+
+    const method = (options.method || 'GET').toUpperCase();
+    if (state.csrfToken && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) {
       headers['X-CSRF-Token'] = state.csrfToken;
     }
 
-    let response;
-    try {
-      response = await fetch(path, { credentials: 'same-origin', ...options, headers });
-    } catch (error) {
-      throw new Error('Can’t reach Stillbook. Check your connection and try again.');
-    }
+    const response = await fetch(path, {
+      credentials: 'same-origin',
+      ...options,
+      headers,
+    });
 
+    const contentType = response.headers.get('content-type') || '';
     let payload = null;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      payload = null;
+    if (contentType.includes('application/json')) {
+      try {
+        payload = await response.json();
+      } catch (_error) {
+        payload = null;
+      }
     }
 
     if (!response.ok) {
-      const message = payload?.error || (response.status === 404 ? 'The Stillbook backend is unavailable. Open the app through Flask.' : `Request failed with status ${response.status}`);
-      const details = new Error(message);
-      details.status = response.status;
-      throw details;
+      const err = new Error(payload?.error || `HTTP ${response.status}`);
+      err.status = response.status;
+      throw err;
     }
 
     return payload;
   }
 
-  function renderOverview() {
+  async function detectRuntimeMode() {
+    const isStaticHost = window.location.protocol === 'file:'
+      || window.location.hostname.endsWith('.github.io');
+
+    if (!isStaticHost) {
+      try {
+        const sessionData = await apiRequest('/api/session');
+        if (sessionData && typeof sessionData === 'object' && 'csrf_token' in sessionData) {
+          state.mode = 'api';
+          state.csrfToken = String(sessionData.csrf_token || '');
+          state.authEnabled = Boolean(sessionData.auth_enabled);
+          $$('.sign-out').forEach((btn) => {
+            btn.hidden = !state.authEnabled;
+          });
+          if (resetDemoBtn) resetDemoBtn.hidden = true;
+          return;
+        }
+      } catch (_error) {
+        // Offline or static server -> seamlessly use localStorage vault
+      }
+    }
+
+    state.mode = 'local';
+    state.authEnabled = false;
+    $$('.sign-out').forEach((btn) => {
+      btn.hidden = true;
+    });
+    if (resetDemoBtn) resetDemoBtn.hidden = false;
+  }
+
+  /* ========================================================================
+     DATA OPERATIONS (UNIFIED API + LOCALSTORAGE)
+     ======================================================================== */
+
+  async function loadDashboard() {
+    const ym = monthInput.value || currentMonth();
+    setWorkspaceError('');
+
+    if (state.mode === 'api') {
+      setSyncBadge('SYNCING', 'idle');
+      const [summary, budget, expenses, category] = await Promise.all([
+        apiRequest(`/api/summary?month=${encodeURIComponent(ym)}`),
+        apiRequest(`/api/budget?month=${encodeURIComponent(ym)}`),
+        apiRequest(`/api/expenses?month=${encodeURIComponent(ym)}`),
+        apiRequest(`/api/charts/category?month=${encodeURIComponent(ym)}`),
+      ]);
+      state.summary = summary;
+      state.budget = Number(budget.amount || 0);
+      state.expenses = Array.isArray(expenses.items) ? expenses.items : [];
+      state.categoryLabels = Array.isArray(category.labels) ? category.labels : [];
+      state.categoryValues = Array.isArray(category.values) ? category.values : [];
+      setSyncBadge('FLASK API', 'ok');
+    } else {
+      const local = computeLocalDashboard(ym);
+      state.summary = local.summary;
+      state.budget = local.budget;
+      state.expenses = local.expenses;
+      state.categoryLabels = local.categoryLabels;
+      state.categoryValues = local.categoryValues;
+      setSyncBadge('LOCAL VAULT', 'ok');
+    }
+
+    state.ready = true;
+    renderAll();
+  }
+
+  async function saveExpenseRecord(id, payload) {
+    if (state.mode === 'api') {
+      await apiRequest(id ? `/api/expenses/${id}` : '/api/expenses', {
+        method: id ? 'PUT' : 'POST',
+        body: JSON.stringify(payload),
+      });
+      return;
+    }
+
+    const vault = readVault();
+    const numericAmount = round2(Number(payload.amount));
+    if (id) {
+      const idx = vault.expenses.findIndex((item) => String(item.id) === String(id));
+      if (idx !== -1) {
+        vault.expenses[idx] = {
+          ...vault.expenses[idx],
+          title: payload.title,
+          category: payload.category,
+          amount: numericAmount,
+          expense_date: payload.expense_date,
+          notes: payload.notes,
+        };
+      }
+    } else {
+      const nextId = Number(vault.nextId || 1);
+      vault.nextId = nextId + 1;
+      vault.expenses.push({
+        id: nextId,
+        title: payload.title,
+        category: payload.category,
+        amount: numericAmount,
+        expense_date: payload.expense_date,
+        notes: payload.notes,
+      });
+    }
+    writeVault(vault);
+  }
+
+  async function deleteExpenseRecord(id) {
+    if (state.mode === 'api') {
+      await apiRequest(`/api/expenses/${id}`, { method: 'DELETE' });
+      return;
+    }
+
+    const vault = readVault();
+    vault.expenses = vault.expenses.filter((item) => String(item.id) !== String(id));
+    writeVault(vault);
+  }
+
+  async function saveBudgetRecord(ym, amount) {
+    if (state.mode === 'api') {
+      await apiRequest('/api/budget', {
+        method: 'POST',
+        body: JSON.stringify({ month: ym, amount }),
+      });
+      return;
+    }
+
+    const vault = readVault();
+    vault.budgets[ym] = round2(Number(amount));
+    writeVault(vault);
+  }
+
+  /* ========================================================================
+     FILTERING & SORTING
+     ======================================================================== */
+
+  function getFilteredExpenses() {
+    const query = state.searchQuery.trim().toLowerCase();
+    const activeCat = state.activeCategory;
+
+    const filtered = state.expenses.filter((item) => {
+      if (activeCat !== 'ALL' && item.category !== activeCat) {
+        return false;
+      }
+      if (!query) return true;
+      return [item.title, item.category, item.notes, item.expense_date]
+        .some((field) => String(field || '').toLowerCase().includes(query));
+    });
+
+    return filtered.sort((a, b) => {
+      switch (state.sortBy) {
+        case 'amount-desc':
+          return Number(b.amount) - Number(a.amount);
+        case 'amount-asc':
+          return Number(a.amount) - Number(b.amount);
+        case 'title-asc':
+          return String(a.title).localeCompare(String(b.title));
+        case 'date-desc':
+        default:
+          return String(b.expense_date).localeCompare(String(a.expense_date)) || Number(b.id) - Number(a.id);
+      }
+    });
+  }
+
+  /* ========================================================================
+     RENDERING
+     ======================================================================== */
+
+  function renderMetricsAndInsight() {
     const summary = state.summary || {
-      monthly_budget: state.budget,
+      monthly_budget: 0,
       total_expenditure: 0,
-      remaining_balance: state.budget,
+      remaining_balance: 0,
+      budget_utilization: 0,
+      highest_expense: 0,
+      average_expense: 0,
       expense_count: 0,
       warning_state: 'healthy',
     };
 
-    select('#budget-total').textContent = formatCurrency(summary.monthly_budget);
-    select('#spent-total').textContent = formatCurrency(summary.total_expenditure);
-    select('#remaining-total').textContent = formatCurrency(summary.remaining_balance);
+    const budget = Number(summary.monthly_budget || 0);
+    const spent = Number(summary.total_expenditure || 0);
+    const remaining = Number(summary.remaining_balance || 0);
+    const utilization = budget > 0 ? Number(summary.budget_utilization || ((spent / budget) * 100)) : 0;
+    const savingsRate = budget > 0 ? ((budget - spent) / budget) * 100 : 0;
+    const count = Number(summary.expense_count ?? state.expenses.length);
+    const ym = monthInput.value || currentMonth();
+    const remainingDays = daysRemainingInMonth(ym);
+    const safeDaily = remaining > 0 ? remaining / remainingDays : 0;
 
-    const expenseCount = Number(summary.expense_count || state.expenses.length || 0);
-    select('#expense-count').textContent = `${expenseCount} ${expenseCount === 1 ? 'expense' : 'expenses'} recorded`;
+    // Active month badges
+    $('#active-month-badge').textContent = ym;
+    $('#hero-mode-label').textContent = state.mode === 'api'
+      ? 'STILLBOOK // FLASK SQLITE LIVE SYNC'
+      : 'STILLBOOK // SELF-CONTAINED LOCAL VAULT';
 
-    const remainingLabel = summary.monthly_budget > 0
-      ? (summary.remaining_balance < 0 ? 'Over your monthly budget' : 'From your monthly budget')
-      : 'Set a budget to get started';
+    // 4-Column Ruled Proof Matrix
+    $('#remaining-total').textContent = formatCompactCurrency(remaining);
+    $('#remaining-label').textContent = budget > 0
+      ? (remaining < 0 ? 'Over monthly budget' : `Safe runway: ${formatCurrency(safeDaily)}/day`)
+      : 'Set a monthly budget';
 
-    select('#remaining-label').textContent = remainingLabel;
-    select('#donut-total').textContent = formatCurrency(summary.total_expenditure);
-    const utilization = Number(summary.budget_utilization) || 0;
-    const progress = select('.progress-track');
+    $('#spent-total').textContent = formatCompactCurrency(spent);
+    $('#expense-count').textContent = `${count} ${count === 1 ? 'transaction' : 'transactions'} logged`;
+
+    $('#savings-rate').textContent = budget > 0 ? `${savingsRate.toFixed(1)}%` : '—';
+    $('#budget-caption').textContent = `Budget cap: ${formatCurrency(budget)}`;
+
+    const chip = $('#warning-state-chip');
+    const warnState = summary.warning_state || 'healthy';
+    chip.dataset.state = warnState;
+    chip.textContent = warnState === 'critical' ? 'OVER LIMIT' : (warnState === 'warning' ? 'ELEVATED' : 'HEALTHY');
+
+    // Top Category
+    const topNameEl = $('#top-category-name');
+    const topSubEl = $('#top-category-sub');
+    if (state.categoryLabels.length > 0 && state.categoryValues[0] > 0) {
+      const topCat = state.categoryLabels[0];
+      const topVal = Number(state.categoryValues[0] || 0);
+      const topPct = spent > 0 ? (topVal / spent) * 100 : 0;
+      topNameEl.textContent = topCat;
+      topSubEl.textContent = `${formatCurrency(topVal)} · ${topPct.toFixed(0)}% of spend`;
+    } else {
+      topNameEl.textContent = '—';
+      topSubEl.textContent = 'No spend logged yet';
+    }
+
+    // Runway progress bar
     const capped = Math.min(100, Math.max(0, utilization));
-    progress.setAttribute('aria-valuenow', String(capped));
-    progress.setAttribute('aria-valuetext', summary.monthly_budget > 0 ? `${utilization}% of budget used` : 'No budget set');
-    select('#progress-fill').style.width = `${capped}%`;
-    select('#progress-fill').classList.toggle('over-budget', utilization >= 100);
-    select('#progress-percent').textContent = summary.monthly_budget > 0 ? `${utilization.toFixed(0)}%` : '—';
-    select('#progress-description').textContent = summary.monthly_budget > 0
-      ? `${formatCurrency(summary.total_expenditure)} of ${formatCurrency(summary.monthly_budget)} spent`
-      : 'Set a monthly budget to see your progress.';
+    const fill = $('#progress-fill');
+    const track = $('.progress-track');
+    fill.style.width = `${capped}%`;
+    fill.classList.toggle('warning', utilization >= 80 && utilization < 100);
+    fill.classList.toggle('over-budget', utilization >= 100);
+    track.setAttribute('aria-valuenow', String(Math.round(capped)));
+    $('#budget-total-inline').textContent = `BUDGET ${formatCurrency(budget)}`;
+    $('#progress-percent').textContent = budget > 0 ? `${utilization.toFixed(1)}%` : 'NO CAP';
+    $('#progress-description').textContent = budget > 0
+      ? `${formatCurrency(spent)} spent of ${formatCurrency(budget)} monthly allocation`
+      : 'Configure a monthly budget in the planner to activate runway telemetry.';
+
+    // Compact #dfcdf5 Lavender Live Insight Card
+    const circumference = 289.02;
+    const arc = $('#insight-ring-arc');
+    if (arc) {
+      const offset = circumference - (capped / 100) * circumference;
+      arc.setAttribute('stroke-dashoffset', offset.toFixed(2));
+    }
+    $('#insight-percent').textContent = budget > 0 ? `${Math.round(utilization)}%` : '—';
+    $('#insight-kicker').textContent = `LIVE INSIGHT // ${ym}`;
+
+    if (budget <= 0) {
+      $('#insight-title').textContent = 'Activate budget telemetry';
+      $('#insight-copy').textContent = 'Set a monthly rupee cap to compute live savings rate and daily allowance.';
+    } else if (remaining < 0) {
+      $('#insight-title').textContent = 'Monthly cap exceeded';
+      $('#insight-copy').textContent = `You are ${formatCurrency(Math.abs(remaining))} above target. Audit your top category to rebalance.`;
+    } else if (utilization >= 80) {
+      $('#insight-title').textContent = 'Approaching monthly limit';
+      $('#insight-copy').textContent = `${formatCurrency(remaining)} left across ${remainingDays} days — pace at ${formatCurrency(safeDaily)}/day.`;
+    } else {
+      $('#insight-title').textContent = 'Healthy monthly runway';
+      $('#insight-copy').textContent = `${formatCurrency(remaining)} remaining across ${remainingDays} days — ${formatCurrency(safeDaily)}/day safe spend.`;
+    }
+
+    // Editorial side telemetry
+    const highest = summary.highest_expense ?? (state.expenses.length ? Math.max(...state.expenses.map((e) => Number(e.amount || 0))) : 0);
+    const avg = summary.average_expense ?? (state.expenses.length ? spent / state.expenses.length : 0);
+    $('#avg-expense').textContent = formatCurrency(avg);
+    $('#max-expense').textContent = formatCurrency(highest);
+    $('#daily-runway').textContent = budget > 0 ? `${formatCurrency(safeDaily)}/day` : '—';
+
+    $('#storage-engine-badge').textContent = state.mode === 'api' ? 'SQLITE // FLASK' : 'LOCALSTORAGE';
+  }
+
+  function renderCategoryRail() {
+    const rail = $('#category-rail-list');
+    rail.replaceChildren();
+
+    const counts = new Map();
+    state.expenses.forEach((item) => {
+      counts.set(item.category, (counts.get(item.category) || 0) + 1);
+    });
+
+    const dynamicCats = Array.from(new Set([...DEFAULT_CATEGORIES, ...Array.from(counts.keys())]))
+      .filter((cat) => counts.has(cat) || DEFAULT_CATEGORIES.includes(cat));
+
+    const entries = [['ALL', state.expenses.length], ...dynamicCats.map((cat) => [cat, counts.get(cat) || 0])];
+
+    if (state.activeCategory !== 'ALL' && !dynamicCats.includes(state.activeCategory)) {
+      state.activeCategory = 'ALL';
+    }
+
+    entries.forEach(([label, count]) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.role = 'tab';
+      btn.className = 'rail-filter-btn';
+      btn.setAttribute('aria-selected', String(state.activeCategory === label));
+      if (state.activeCategory === label) {
+        btn.classList.add('active');
+      }
+
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = label;
+
+      const countSpan = document.createElement('span');
+      countSpan.className = 'rail-filter-count';
+      countSpan.textContent = String(count).padStart(2, '0');
+
+      btn.append(nameSpan, countSpan);
+      btn.addEventListener('click', () => {
+        state.activeCategory = label;
+        renderCategoryRail();
+        renderExpenseList();
+      });
+
+      rail.append(btn);
+    });
   }
 
   function renderExpenseList() {
-    const list = select('#expense-list');
-    list.replaceChildren();
+    const container = $('#expense-list');
+    container.replaceChildren();
 
-    const query = select('#expense-search').value.trim().toLocaleLowerCase();
-    const filtered = state.expenses.filter((item) => [item.title, item.category, item.notes].some((value) => String(value || '').toLocaleLowerCase().includes(query)));
+    const filtered = getFilteredExpenses();
+    const visibleTotal = filtered.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    $('#filtered-subtotal').textContent = formatCurrency(visibleTotal);
+
+    const hasActiveFilter = state.activeCategory !== 'ALL' || Boolean(state.searchQuery.trim());
+    if (clearFiltersBtn) {
+      clearFiltersBtn.hidden = !hasActiveFilter;
+    }
+
     if (!filtered.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
 
-      const icon = document.createElement('span');
-      icon.className = 'empty-icon';
-      icon.textContent = '✳';
+      const heading = document.createElement('strong');
+      heading.textContent = hasActiveFilter ? 'No matching transactions' : 'Ledger is clear for this month';
 
-      const title = document.createElement('strong');
-      title.textContent = query ? 'No matching transactions' : 'A fresh page awaits';
+      const desc = document.createElement('p');
+      desc.textContent = hasActiveFilter
+        ? 'Adjust your category filter or search query to inspect other entries.'
+        : 'Record your first rupee expense to populate live telemetry and breakdown metrics.';
 
-      const copy = document.createElement('span');
-      copy.textContent = query ? 'Try another search.' : 'Add your first expense to see it here.';
+      const cta = document.createElement('button');
+      cta.type = 'button';
+      cta.className = 'btn-secondary-sm';
+      cta.textContent = hasActiveFilter ? 'Reset filters' : '+ Record first expense';
+      cta.addEventListener('click', () => {
+        if (hasActiveFilter) {
+          state.activeCategory = 'ALL';
+          state.searchQuery = '';
+          searchInput.value = '';
+          renderCategoryRail();
+          renderExpenseList();
+        } else {
+          openInlineExpenseForm();
+        }
+      });
 
-      empty.append(icon, title, copy);
-      list.append(empty);
+      empty.append(heading, desc, cta);
+      container.append(empty);
       return;
     }
 
-    filtered.forEach((item) => {
-      const row = document.createElement('div');
+    filtered.forEach((item, index) => {
+      const row = document.createElement('article');
       row.className = 'expense-row';
 
-      const categoryIndex = categories.indexOf(item.category);
-      const categoryIcon = document.createElement('span');
-      categoryIcon.className = 'expense-category-icon';
-      categoryIcon.textContent = icons[categoryIndex] || icons[icons.length - 1];
+      const idx = document.createElement('span');
+      idx.className = 'row-idx';
+      idx.textContent = String(index + 1).padStart(2, '0');
 
-      const info = document.createElement('div');
-      info.className = 'expense-info';
-      const title = document.createElement('strong');
+      const main = document.createElement('div');
+      main.className = 'row-main';
+
+      const title = document.createElement('span');
+      title.className = 'row-title';
       title.textContent = item.title;
-      const details = document.createElement('small');
-      details.textContent = `${item.category} · ${item.expense_date}${item.notes ? ` · ${item.notes}` : ''}`;
-      info.append(title, details);
 
-      const value = document.createElement('span');
-      value.className = 'expense-value';
-      value.textContent = formatCurrency(item.amount);
+      const meta = document.createElement('span');
+      meta.className = 'row-meta';
+      meta.textContent = item.notes
+        ? `${item.expense_date} · ${item.notes}`
+        : `${item.expense_date}`;
+
+      main.append(title, meta);
+
+      const amt = document.createElement('span');
+      amt.className = 'row-amount';
+      amt.textContent = formatCurrency(item.amount);
+
+      const catCell = document.createElement('div');
+      catCell.className = 'row-category-cell';
+
+      const dot = document.createElement('span');
+      dot.className = 'cat-dot';
+      dot.style.background = categoryColor(item.category, index);
+
+      const catTag = document.createElement('span');
+      catTag.className = 'row-category-tag';
+      catTag.textContent = item.category;
+
+      catCell.append(dot, catTag);
 
       const actions = document.createElement('div');
       actions.className = 'row-actions';
 
-      const edit = document.createElement('button');
-      edit.type = 'button';
-      edit.textContent = 'Edit';
-      edit.setAttribute('aria-label', `Edit ${item.title}`);
-      edit.addEventListener('click', () => openExpenseDialog(item));
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'row-action-btn';
+      editBtn.textContent = 'Edit';
+      editBtn.setAttribute('aria-label', `Edit ${item.title}`);
+      editBtn.addEventListener('click', () => openInlineExpenseForm(item));
 
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.textContent = 'Delete';
-      remove.setAttribute('aria-label', `Delete ${item.title}`);
-      remove.addEventListener('click', async () => {
-        if (!confirm(`Delete “${item.title}”?`)) {
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'row-action-btn delete';
+      deleteBtn.textContent = 'Del';
+      deleteBtn.setAttribute('aria-label', `Delete ${item.title}`);
+      deleteBtn.addEventListener('click', async () => {
+        if (!window.confirm(`Delete "${item.title}" (${formatCurrency(item.amount)})?`)) {
           return;
         }
-
         try {
-          setLoading(true);
-          await request(`/api/expenses/${item.id}`, { method: 'DELETE' });
-          announce('Expense deleted.');
+          await deleteExpenseRecord(item.id);
+          announce('Transaction removed from ledger.');
           await loadDashboard();
         } catch (error) {
-          showError(error);
-        } finally {
-          setLoading(false);
+          setWorkspaceError(error.message || 'Could not delete transaction.');
         }
       });
 
-      actions.append(edit, remove);
-      row.append(categoryIcon, info, value, actions);
-      list.append(row);
+      actions.append(editBtn, deleteBtn);
+      row.append(idx, main, amt, catCell, actions);
+      container.append(row);
     });
   }
 
-  function renderCategoryChart() {
-    const donut = select('#donut');
-    const legend = select('#legend');
-    legend.replaceChildren();
+  function renderBreakdown() {
+    const donut = $('#donut');
+    const donutTotal = $('#donut-total');
+    const barsContainer = $('#category-bars');
+    barsContainer.replaceChildren();
 
-    const valuesByCategory = state.categoryValues.map((value) => Number(value) || 0);
+    const pairs = state.categoryLabels
+      .map((label, idx) => ({
+        label,
+        value: Number(state.categoryValues[idx] || 0),
+        color: categoryColor(label, idx),
+      }))
+      .filter((entry) => entry.value > 0)
+      .sort((a, b) => b.value - a.value);
 
-    const total = valuesByCategory.reduce((sum, value) => sum + value, 0);
+    const total = pairs.reduce((sum, entry) => sum + entry.value, 0);
+    donutTotal.textContent = formatCompactCurrency(total);
 
     if (total <= 0) {
-      donut.style.background = '#343137';
-      const hint = document.createElement('span');
-      hint.textContent = 'Your categories will appear here';
-      legend.append(hint);
+      donut.style.background = 'rgba(236, 228, 253, 0.08)';
+      const empty = document.createElement('p');
+      empty.className = 'editorial-note';
+      empty.textContent = 'Add expenses for this month to visualize category share.';
+      barsContainer.append(empty);
       return;
     }
 
-    let position = 0;
-    const stops = valuesByCategory.map((amount, index) => {
-      const start = position;
-      position += (amount / total) * 100;
-      return `${colors[index % colors.length]} ${start}% ${position}%`;
+    let cursor = 0;
+    const stops = pairs.map((entry) => {
+      const start = cursor;
+      cursor += (entry.value / total) * 100;
+      return `${entry.color} ${start.toFixed(2)}% ${cursor.toFixed(2)}%`;
     });
 
-    donut.style.background = `conic-gradient(${stops.join(',')})`;
+    donut.style.background = `conic-gradient(${stops.join(', ')})`;
 
-    valuesByCategory.forEach((amount, index) => {
-      if (!amount) {
-        return;
-      }
+    pairs.forEach((entry) => {
+      const share = (entry.value / total) * 100;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cat-bar-item';
+      btn.setAttribute('aria-label', `Filter ledger by ${entry.label}`);
 
-      const item = document.createElement('span');
-      item.textContent = `${state.categoryLabels[index]} · ${formatCurrency(amount)}`;
-      item.style.setProperty('--legend-color', colors[index % colors.length]);
-      legend.append(item);
+      const top = document.createElement('div');
+      top.className = 'cat-bar-top';
+
+      const name = document.createElement('span');
+      name.className = 'cat-bar-name';
+      const dot = document.createElement('span');
+      dot.className = 'cat-dot';
+      dot.style.background = entry.color;
+      name.append(dot, document.createTextNode(entry.label));
+
+      const amt = document.createElement('span');
+      amt.className = 'cat-bar-amt';
+      amt.textContent = `${formatCurrency(entry.value)} · ${share.toFixed(1)}%`;
+
+      top.append(name, amt);
+
+      const track = document.createElement('div');
+      track.className = 'cat-bar-track';
+
+      const fill = document.createElement('div');
+      fill.className = 'cat-bar-fill';
+      fill.style.width = `${Math.max(2, share)}%`;
+      fill.style.background = entry.color;
+      track.append(fill);
+
+      btn.append(top, track);
+      btn.addEventListener('click', () => {
+        state.activeCategory = state.activeCategory === entry.label ? 'ALL' : entry.label;
+        renderCategoryRail();
+        renderExpenseList();
+        $('#terminal')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      barsContainer.append(btn);
     });
   }
 
   function renderAll() {
-    renderOverview();
+    renderMetricsAndInsight();
+    renderCategoryRail();
     renderExpenseList();
-    renderCategoryChart();
+    renderBreakdown();
   }
 
-  function openExpenseDialog(expense = null) {
-    const form = select('#expense-form');
-    form.reset();
-    form.querySelector('.form-error').hidden = true;
+  /* ========================================================================
+     FORMS, MODALS & CSV EXPORT
+     ======================================================================== */
 
-    select('#expense-id').value = expense?.id || '';
-    select('#expense-dialog-title').textContent = expense ? 'Edit expense' : 'Add an expense';
-    select('#expense-title').value = expense?.title || '';
-    select('#expense-amount').value = expense ? Number(expense.amount).toFixed(2) : '';
-    select('#expense-date').value = expense?.expense_date || (monthInput.value === todayDate().slice(0, 7) ? todayDate() : `${monthInput.value}-01`);
-    select('#expense-category').value = expense?.category || categories[0];
-    select('#expense-notes').value = expense?.notes || '';
+  function openInlineExpenseForm(expense = null) {
+    expenseForm.reset();
+    showFormError('#expense-form-error', '');
 
-    expenseDialog.showModal();
-    select('#expense-title').focus();
+    const ym = monthInput.value || currentMonth();
+    const defaultDate = ym === currentMonth() ? todayDate() : `${ym}-01`;
+
+    $('#expense-id').value = expense ? String(expense.id) : '';
+    $('#form-mode-kicker').textContent = expense ? 'ENTRY TERMINAL // EDIT RECORD' : 'ENTRY TERMINAL // NEW RECORD';
+    $('#expense-form-heading').textContent = expense ? `Edit "${expense.title}"` : 'Record an expense';
+    $('#submit-expense-label').textContent = expense ? 'Update record' : 'Save record';
+
+    $('#expense-title').value = expense?.title || '';
+    $('#expense-amount').value = expense ? Number(expense.amount).toFixed(2) : '';
+    $('#expense-date').value = expense?.expense_date || defaultDate;
+    $('#expense-category').value = expense?.category || 'Food & drink';
+    $('#expense-notes').value = expense?.notes || '';
+
+    inlineFormPanel.hidden = false;
+    toggleInlineFormBtn.setAttribute('aria-expanded', 'true');
+    inlineFormPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    setTimeout(() => $('#expense-title').focus(), 120);
   }
 
-  async function loadSession() {
-    const data = await request('/api/session');
-    state.csrfToken = String(data?.csrf_token || '');
-    state.authEnabled = Boolean(data?.auth_enabled);
-    document.querySelectorAll('.sign-out').forEach((button) => { button.hidden = !state.authEnabled; });
+  function closeInlineExpenseForm() {
+    inlineFormPanel.hidden = true;
+    toggleInlineFormBtn.setAttribute('aria-expanded', 'false');
+    expenseForm.reset();
+    $('#expense-id').value = '';
+    showFormError('#expense-form-error', '');
   }
 
-  async function loadDashboard() {
-    const month = monthInput.value;
-    if (!month) {
+  function openBudgetDialog() {
+    showFormError('#budget-form-error', '');
+    $('#budget-input').value = Number(state.budget || 0).toFixed(2);
+    budgetDialog.showModal();
+    $('#budget-input').focus();
+  }
+
+  function csvSafeCell(value) {
+    const raw = String(value ?? '');
+    const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+
+  function exportCsv() {
+    const rows = getFilteredExpenses();
+    if (!rows.length) {
+      announce('No transactions available to export.');
       return;
     }
 
-    setWorkspaceError('');
+    const header = ['Date', 'Title', 'Category', 'Amount (INR)', 'Notes'];
+    const lines = [
+      header.map(csvSafeCell).join(','),
+      ...rows.map((item) => [
+        item.expense_date,
+        item.title,
+        item.category,
+        Number(item.amount).toFixed(2),
+        item.notes || '',
+      ].map(csvSafeCell).join(',')),
+    ];
 
-    state.ready = false;
-    let summary, budget, expenses, category;
-    try {
-      [summary, budget, expenses, category] = await Promise.all([
-        request(`/api/summary?month=${encodeURIComponent(month)}`),
-        request(`/api/budget?month=${encodeURIComponent(month)}`),
-        request(`/api/expenses?month=${encodeURIComponent(month)}`),
-        request(`/api/charts/category?month=${encodeURIComponent(month)}`),
-      ]);
-    } catch (error) {
-      state.expenses = [];
-      ['#budget-total', '#spent-total', '#remaining-total', '#donut-total', '#progress-percent'].forEach((selector) => { select(selector).textContent = '—'; });
-      select('#expense-count').textContent = 'Data unavailable';
-      select('#remaining-label').textContent = 'Reconnect to view your balance';
-      select('#progress-description').textContent = 'Reconnect to view your budget.';
-      select('#progress-fill').style.width = '0%';
-      select('.progress-track').setAttribute('aria-valuenow', '0');
-      select('.progress-track').setAttribute('aria-valuetext', 'Data unavailable');
-      select('#expense-list').replaceChildren();
-      select('#legend').replaceChildren();
-      select('#donut').style.background = '#343137';
-      throw error;
-    }
-
-    state.summary = summary;
-    state.budget = Number(budget.amount || 0);
-    state.expenses = Array.isArray(expenses.items) ? expenses.items : [];
-    state.categoryLabels = Array.isArray(category.labels) ? category.labels : [];
-    state.categoryValues = Array.isArray(category.values) ? category.values : [];
-    state.ready = true;
-
-    renderAll();
-    setSyncStatus('Up to date', 'ok');
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const ym = monthInput.value || currentMonth();
+    const catSlug = state.activeCategory === 'ALL' ? 'all' : state.activeCategory.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    link.download = `stillbook-expenses-${ym}-${catSlug}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    announce(`Exported ${rows.length} transactions to CSV.`);
   }
 
-  document.querySelectorAll('.add-expense').forEach((button) => {
-    button.addEventListener('click', () => openExpenseDialog());
-  });
+  /* ========================================================================
+     EVENT BINDINGS
+     ======================================================================== */
 
-  document.querySelectorAll('.close-dialog').forEach((button) => {
-    button.addEventListener('click', () => {
-      const dialog = button.closest('dialog');
-      if (dialog) {
-        dialog.close();
-      }
-    });
-  });
-
-  document.querySelectorAll('dialog').forEach((dialog) => {
-    dialog.addEventListener('click', (event) => {
-      if (event.target === dialog) {
-        dialog.close();
-      }
-    });
-  });
-  document.querySelectorAll('.mobile-nav a').forEach((link) => {
-    link.addEventListener('click', () => { select('.mobile-nav').open = false; });
-  });
-  select('#expense-search').addEventListener('input', renderExpenseList);
-  document.querySelectorAll('.sign-out').forEach((button) => {
-    button.addEventListener('click', async () => {
-      try {
-        await request('/logout', { method: 'POST' });
-        window.location.assign('/login');
-      } catch (error) {
-        showError(error);
-      }
-    });
-  });
-
-  monthInput.value = todayDate().slice(0, 7);
+  monthInput.value = currentMonth();
   monthInput.addEventListener('change', async () => {
     if (!monthInput.value) {
-      monthInput.value = todayDate().slice(0, 7);
+      monthInput.value = currentMonth();
     }
+    state.activeCategory = 'ALL';
     try {
-      setLoading(true);
       await loadDashboard();
     } catch (error) {
-      showError(error);
-    } finally {
-      setLoading(false);
+      setWorkspaceError(error.message || 'Could not load selected month.');
     }
   });
 
-  select('#budget-open').addEventListener('click', () => {
-    select('#budget-form .form-error').hidden = true;
-    select('#budget-input').value = Number(state.budget || 0).toFixed(2);
-    budgetDialog.showModal();
-    select('#budget-input').focus();
+  $$('.open-expense-trigger').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (mobileDrawer && !mobileDrawer.hidden) {
+        mobileDrawer.hidden = true;
+        mobileMenuToggle.setAttribute('aria-expanded', 'false');
+      }
+      openInlineExpenseForm();
+    });
   });
 
-  select('#budget-form').addEventListener('submit', async (event) => {
-    event.preventDefault();
+  toggleInlineFormBtn.addEventListener('click', () => {
+    if (inlineFormPanel.hidden) {
+      openInlineExpenseForm();
+    } else {
+      closeInlineExpenseForm();
+    }
+  });
 
-    try {
-      setLoading(true);
-      await request('/api/budget', {
-        method: 'POST',
-        body: JSON.stringify({
-          month: monthInput.value,
-          amount: select('#budget-input').value,
-        }),
-      });
+  $('#close-inline-form').addEventListener('click', closeInlineExpenseForm);
+  $('#cancel-expense-btn').addEventListener('click', closeInlineExpenseForm);
 
+  $$('.quick-cat-chip[data-cat]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      $('#expense-category').value = chip.dataset.cat;
+    });
+  });
+
+  $$('.budget-preset').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      $('#budget-input').value = Number(chip.dataset.amount).toFixed(2);
+    });
+  });
+
+  $$('.open-budget-trigger').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (mobileDrawer && !mobileDrawer.hidden) {
+        mobileDrawer.hidden = true;
+        mobileMenuToggle.setAttribute('aria-expanded', 'false');
+      }
+      openBudgetDialog();
+    });
+  });
+
+  $$('.export-csv-trigger').forEach((btn) => {
+    btn.addEventListener('click', exportCsv);
+  });
+
+  $$('.close-dialog').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      btn.closest('dialog')?.close();
+    });
+  });
+
+  budgetDialog.addEventListener('click', (event) => {
+    if (event.target === budgetDialog) {
       budgetDialog.close();
-      announce('Budget saved.');
-      await loadDashboard();
-    } catch (error) {
-      showError(error, budgetDialog.open ? select('#budget-form') : null);
-    } finally {
-      setLoading(false);
     }
   });
 
-  select('#expense-form').addEventListener('submit', async (event) => {
-    event.preventDefault();
+  searchInput.addEventListener('input', () => {
+    state.searchQuery = searchInput.value;
+    renderExpenseList();
+  });
 
-    const id = select('#expense-id').value;
+  sortSelect.addEventListener('change', () => {
+    state.sortBy = sortSelect.value;
+    renderExpenseList();
+  });
+
+  clearFiltersBtn.addEventListener('click', () => {
+    state.activeCategory = 'ALL';
+    state.searchQuery = '';
+    searchInput.value = '';
+    renderCategoryRail();
+    renderExpenseList();
+  });
+
+  resetDemoBtn.addEventListener('click', async () => {
+    if (state.mode !== 'local') return;
+    if (!window.confirm('Restore curated demo transactions for the active month?')) return;
+    const seed = createSeedData(monthInput.value || currentMonth());
+    writeVault(seed);
+    state.activeCategory = 'ALL';
+    state.searchQuery = '';
+    searchInput.value = '';
+    await loadDashboard();
+    announce('Demo ledger restored.');
+  });
+
+  expenseForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    showFormError('#expense-form-error', '');
+
+    const id = $('#expense-id').value;
+    const title = $('#expense-title').value.trim();
+    const category = $('#expense-category').value.trim();
+    const rawAmount = $('#expense-amount').value;
+    const amountNum = Number(rawAmount);
+    const expenseDate = $('#expense-date').value;
+    const notes = $('#expense-notes').value.trim();
+
+    if (!title) {
+      showFormError('#expense-form-error', 'Enter an expense title.');
+      return;
+    }
+    if (!category) {
+      showFormError('#expense-form-error', 'Choose or enter a category.');
+      return;
+    }
+    if (!Number.isFinite(amountNum) || amountNum <= 0) {
+      showFormError('#expense-form-error', 'Amount must be greater than zero.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) {
+      showFormError('#expense-form-error', 'Select a valid date.');
+      return;
+    }
+
     const payload = {
-      title: select('#expense-title').value.trim(),
-      category: select('#expense-category').value,
-      amount: select('#expense-amount').value,
-      expense_date: select('#expense-date').value,
-      notes: select('#expense-notes').value.trim(),
+      title,
+      category,
+      amount: rawAmount,
+      expense_date: expenseDate,
+      notes,
     };
 
     try {
-      setLoading(true);
-      await request(id ? `/api/expenses/${id}` : '/api/expenses', {
-        method: id ? 'PUT' : 'POST',
-        body: JSON.stringify(payload),
-      });
-
-      expenseDialog.close();
-      monthInput.value = payload.expense_date.slice(0, 7);
-      announce(id ? 'Expense updated.' : 'Expense added.');
+      await saveExpenseRecord(id, payload);
+      monthInput.value = expenseDate.slice(0, 7);
+      closeInlineExpenseForm();
       await loadDashboard();
+      announce(id ? 'Transaction updated.' : 'Transaction logged to ledger.');
     } catch (error) {
-      showError(error, expenseDialog.open ? select('#expense-form') : null);
-    } finally {
-      setLoading(false);
+      showFormError('#expense-form-error', error.message || 'Could not save transaction.');
     }
   });
 
-  async function connect() {
+  budgetForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    showFormError('#budget-form-error', '');
+
+    const rawAmount = $('#budget-input').value;
+    const amountNum = Number(rawAmount);
+    if (!Number.isFinite(amountNum) || amountNum < 0) {
+      showFormError('#budget-form-error', 'Budget amount cannot be negative.');
+      return;
+    }
+
     try {
-      setLoading(true);
-      await loadSession();
+      await saveBudgetRecord(monthInput.value || currentMonth(), rawAmount);
+      budgetDialog.close();
+      await loadDashboard();
+      announce('Monthly budget updated.');
+    } catch (error) {
+      showFormError('#budget-form-error', error.message || 'Could not save budget.');
+    }
+  });
+
+  $$('.sign-out').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await apiRequest('/logout', { method: 'POST' });
+        window.location.assign('/login');
+      } catch (error) {
+        setWorkspaceError(error.message || 'Sign out failed.');
+      }
+    });
+  });
+
+  $('#retry-sync').addEventListener('click', init);
+
+  mobileMenuToggle.addEventListener('click', () => {
+    const opening = mobileDrawer.hidden;
+    mobileDrawer.hidden = !opening;
+    mobileMenuToggle.setAttribute('aria-expanded', String(opening));
+  });
+
+  $$('.mobile-link').forEach((link) => {
+    link.addEventListener('click', () => {
+      mobileDrawer.hidden = true;
+      mobileMenuToggle.setAttribute('aria-expanded', 'false');
+    });
+  });
+
+  /* ========================================================================
+     BOOTSTRAP
+     ======================================================================== */
+
+  async function init() {
+    setSyncBadge('CONNECTING', 'idle');
+    await detectRuntimeMode();
+    try {
       await loadDashboard();
     } catch (error) {
-      showError(error);
-    } finally {
-      setLoading(false);
+      setSyncBadge('OFFLINE', 'error');
+      setWorkspaceError(error.message || 'Could not connect to backend.');
     }
   }
-  select('#retry-sync').addEventListener('click', connect);
-  connect();
+
+  init();
 })();
