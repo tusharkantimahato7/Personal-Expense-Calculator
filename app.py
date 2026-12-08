@@ -17,6 +17,8 @@ INSTANCE_DIR = Path(os.environ.get("EXPENSE_INSTANCE_DIR", str(DEFAULT_INSTANCE_
 DATABASE_PATH = Path(os.environ.get("EXPENSES_DB_PATH", str(INSTANCE_DIR / "expenses.db")))
 PAISE_MULTIPLIER = Decimal("100")
 MONEY_QUANTUM = Decimal("0.01")
+MAX_AMOUNT_RUPEES = Decimal("100000000.00")
+MAX_AMOUNT_PAISE = int((MAX_AMOUNT_RUPEES * PAISE_MULTIPLIER).to_integral_value(rounding=ROUND_HALF_UP))
 
 
 def now_utc_iso() -> str:
@@ -54,22 +56,16 @@ def parse_money_to_paise(
     elif paise <= 0:
         return None, f"{field_label} must be greater than zero"
 
+    if paise > MAX_AMOUNT_PAISE:
+        return None, f"{field_label} must be less than or equal to {MAX_AMOUNT_RUPEES}"
+
     return paise, None
 
 
-def db_money_to_paise(raw_value: Any, raw_type: str | None) -> int:
+def db_money_to_paise(raw_value: Any) -> int:
     if raw_value is None:
         return 0
-
-    if raw_type == "integer":
-        return int(raw_value)
-
-    try:
-        decimal_value = Decimal(str(raw_value))
-    except (InvalidOperation, ValueError, TypeError):
-        return 0
-
-    return int((decimal_value.quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP) * PAISE_MULTIPLIER).to_integral_value(rounding=ROUND_HALF_UP))
+    return int(raw_value)
 
 
 def create_app() -> Flask:
@@ -338,7 +334,7 @@ def fetch_expenses(
         where_clause = "WHERE " + " AND ".join(filters)
 
     sql = f"""
-    SELECT id, title, category, amount, typeof(amount) AS amount_type, expense_date, notes, created_at
+    SELECT id, title, category, amount, expense_date, notes, created_at
     FROM expenses
     {where_clause}
     ORDER BY expense_date DESC, id DESC
@@ -354,7 +350,7 @@ def fetch_expenses(
                 "id": row["id"],
                 "title": row["title"],
                 "category": row["category"],
-                "amount": paise_to_amount(db_money_to_paise(row["amount"], row["amount_type"])),
+                "amount": paise_to_amount(db_money_to_paise(row["amount"])),
                 "expense_date": row["expense_date"],
                 "notes": row["notes"] or "",
                 "created_at": row["created_at"],
@@ -363,12 +359,14 @@ def fetch_expenses(
     return result
 
 
-def get_budget_for_month(month: str) -> float:
+def get_budget_paise_for_month(month: str) -> int:
     with get_db_connection() as connection:
-        row = connection.execute(
-            "SELECT amount, typeof(amount) AS amount_type FROM budgets WHERE month = ?", (month,)
-        ).fetchone()
-    return paise_to_amount(db_money_to_paise(row["amount"], row["amount_type"])) if row else 0.0
+        row = connection.execute("SELECT amount FROM budgets WHERE month = ?", (month,)).fetchone()
+    return db_money_to_paise(row["amount"]) if row else 0
+
+
+def get_budget_for_month(month: str) -> float:
+    return paise_to_amount(get_budget_paise_for_month(month))
 
 
 def set_budget_for_month(month: str, amount_paise: int) -> None:
@@ -390,14 +388,14 @@ def calculate_summary(month: str | None) -> dict[str, Any]:
     with get_db_connection() as connection:
         rows = connection.execute(
             """
-            SELECT amount, typeof(amount) AS amount_type
+            SELECT amount
             FROM expenses
             WHERE substr(expense_date, 1, 7) = ?
             """,
             (month_value,),
         ).fetchall()
 
-    expense_paise_values = [db_money_to_paise(row["amount"], row["amount_type"]) for row in rows]
+    expense_paise_values = [db_money_to_paise(row["amount"]) for row in rows]
     total_expenditure_paise = sum(expense_paise_values)
     highest_expense_paise = max(expense_paise_values) if expense_paise_values else 0
     expense_count = len(expense_paise_values)
@@ -409,19 +407,19 @@ def calculate_summary(month: str | None) -> dict[str, Any]:
         average_expense = paise_to_amount(average_paise)
     else:
         average_expense = 0.0
-    budget = get_budget_for_month(month_value)
-    budget_paise, _ = parse_money_to_paise(budget, field_label="Budget amount", allow_zero=True)
-    remaining_balance = paise_to_amount((budget_paise or 0) - total_expenditure_paise)
-    if budget_paise and budget_paise > 0:
+    budget_paise = get_budget_paise_for_month(month_value)
+    budget = paise_to_amount(budget_paise)
+    remaining_balance = paise_to_amount(budget_paise - total_expenditure_paise)
+    if budget_paise > 0:
         utilization = float((Decimal(total_expenditure_paise) * Decimal("100") / Decimal(budget_paise)).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP))
     else:
         utilization = 0.0
 
     recent_expenses = fetch_expenses(month=month_value)[:5]
     warning_state = "healthy"
-    if budget > 0 and utilization >= 100:
+    if budget_paise > 0 and utilization >= 100:
         warning_state = "critical"
-    elif budget > 0 and utilization >= 80:
+    elif budget_paise > 0 and utilization >= 80:
         warning_state = "warning"
 
     return {
@@ -442,7 +440,7 @@ def category_totals(month: str) -> list[dict[str, Any]]:
     with get_db_connection() as connection:
         rows = connection.execute(
             """
-            SELECT category, amount, typeof(amount) AS amount_type
+            SELECT category, amount
             FROM expenses
             WHERE substr(expense_date, 1, 7) = ?
             ORDER BY category ASC
@@ -453,7 +451,7 @@ def category_totals(month: str) -> list[dict[str, Any]]:
     totals: dict[str, int] = {}
     for row in rows:
         category = row["category"]
-        totals[category] = totals.get(category, 0) + db_money_to_paise(row["amount"], row["amount_type"])
+        totals[category] = totals.get(category, 0) + db_money_to_paise(row["amount"])
 
     return [
         {"category": category, "total_amount_paise": amount_paise}
@@ -477,11 +475,11 @@ def build_month_labels(months_back: int) -> list[str]:
 def monthly_total(month: str) -> float:
     with get_db_connection() as connection:
         rows = connection.execute(
-            "SELECT amount, typeof(amount) AS amount_type FROM expenses WHERE substr(expense_date, 1, 7) = ?",
+            "SELECT amount FROM expenses WHERE substr(expense_date, 1, 7) = ?",
             (month,),
         ).fetchall()
 
-    total_paise = sum(db_money_to_paise(row["amount"], row["amount_type"]) for row in rows)
+    total_paise = sum(db_money_to_paise(row["amount"]) for row in rows)
     return paise_to_amount(total_paise)
 
 

@@ -4,3 +4,4 @@ __pycache__/
 node_modules/
 instance/expenses.db
 instance/expenses.migrated.db
+instance/expenses.db.bak

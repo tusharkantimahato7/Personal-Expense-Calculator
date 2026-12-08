@@ -4,6 +4,9 @@ import hashlib
 import sqlite3
 from pathlib import Path
 
+import pytest
+
+import app as app_module
 from scripts.migrate_money_to_paise import migrate
 
 
@@ -100,3 +103,37 @@ def test_migrate_rebuilds_money_columns_as_integer_and_preserves_rows(tmp_path: 
         }
         assert "idx_expenses_date" in index_names
         assert "idx_expenses_category" in index_names
+
+
+def test_init_db_guard_raises_on_legacy_schema_and_leaves_db_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    legacy_db = tmp_path / "legacy.db"
+    make_legacy_db(legacy_db)
+    hash_before = hashlib.sha256(legacy_db.read_bytes()).hexdigest()
+
+    monkeypatch.setattr(app_module, "DATABASE_PATH", legacy_db)
+
+    with pytest.raises(RuntimeError, match="Legacy database schema detected"):
+        app_module.init_db()
+
+    assert hashlib.sha256(legacy_db.read_bytes()).hexdigest() == hash_before
+    with sqlite3.connect(legacy_db) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 0
+        assert connection.execute(
+            "SELECT typeof(amount) FROM expenses LIMIT 1"
+        ).fetchone()[0] == "real"
+
+
+def test_init_db_guard_allows_migrated_schema(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    migrated_db = tmp_path / "migrated.db"
+    make_legacy_db(migrated_db)
+    migrate(migrated_db)
+
+    monkeypatch.setattr(app_module, "DATABASE_PATH", migrated_db)
+    app_module.init_db()  # must not raise
+
+    with sqlite3.connect(migrated_db) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1

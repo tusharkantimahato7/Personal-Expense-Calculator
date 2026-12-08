@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import inspect
 import sqlite3
 from pathlib import Path
@@ -8,19 +9,15 @@ from flask.testing import FlaskClient
 
 import app as app_module
 
-PROD_DATABASE_PATH = app_module.DEFAULT_DATABASE_PATH
+PROD_DATABASE_PATH = Path(__file__).resolve().parents[1] / "instance" / "expenses.db"
 
 
-def _prod_count() -> int:
-    with sqlite3.connect(PROD_DATABASE_PATH) as connection:
-        row = connection.execute('SELECT COUNT(*) FROM expenses').fetchone()
-    return int(row[0]) if row else 0
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def test_tmp_db_isolation_keeps_prod_db_unchanged(client: FlaskClient) -> None:
-    prod_db_path = Path(PROD_DATABASE_PATH)
-    before_mtime = prod_db_path.stat().st_mtime_ns
-    before_count = _prod_count()
+    before_hash = _sha256(PROD_DATABASE_PATH)
 
     response = client.post(
         '/api/expenses',
@@ -35,16 +32,12 @@ def test_tmp_db_isolation_keeps_prod_db_unchanged(client: FlaskClient) -> None:
 
     assert response.status_code == 201
 
-    after_mtime = prod_db_path.stat().st_mtime_ns
-    after_count = _prod_count()
+    after_hash = _sha256(PROD_DATABASE_PATH)
 
-    print(f'prod_db_before_mtime_ns={before_mtime}')
-    print(f'prod_db_after_mtime_ns={after_mtime}')
-    print(f'prod_db_before_expense_count={before_count}')
-    print(f'prod_db_after_expense_count={after_count}')
+    print(f'prod_db_before_sha256={before_hash}')
+    print(f'prod_db_after_sha256={after_hash}')
 
-    assert before_mtime == after_mtime
-    assert before_count == after_count
+    assert before_hash == after_hash
 
 
 def test_db_helpers_use_runtime_database_path(monkeypatch, tmp_path: Path) -> None:
