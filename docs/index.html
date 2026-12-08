@@ -1,99 +1,171 @@
-<!DOCTYPE html>
-<!-- Stillbook / Spendbook — Expense Ledger (Self-Contained Local Vault Edition) -->
+<!doctype html>
 <html lang="en" data-theme="dark">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0E1117" />
-  <meta name="description" content="Spendbook — Expense Ledger (Self-Contained Local Vault). Institutional-grade personal finance, runway telemetry, and precision expense tracking." />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
   <script>
     (function () {
       try {
         var saved = window.localStorage.getItem('spendbook_theme_v1');
         var theme = saved === 'light' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', theme);
-        var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', theme === 'light' ? '#F8FAFC' : '#0E1117');
       } catch (e) {}
     })();
   </script>
+  <meta name="description" content="Spendbook Expense Ledger — precision personal expense calculator with monthly budgets, live telemetry, category breakdown, and instant CSV export.">
   <title>Spendbook — Expense Ledger</title>
-  <link
-    rel="icon"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230E1117'/%3E%3Crect x='14' y='14' width='36' height='36' rx='9' fill='none' stroke='%238B5CF6' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='8' fill='%2310B981'/%3E%3C/svg%3E"
-  />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap"
-    rel="stylesheet"
-  />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000000'/%3E%3Cpath d='M16 42L26 32H48L38 42H16Z' fill='%2314f195'/%3E%3Cpath d='M16 22L26 32H48L38 22H16Z' fill='%239945ff' fill-opacity='0.9'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,600;0,6..96,700;1,6..96,500&family=Cinzel+Decorative:wght@700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
+  <script src="./app.js" defer></script>
 </head>
 <body>
-  <!-- Ambient Mesh Stage (pointer-events: none, z-index: 0) -->
-  <div class="ambient-stage" aria-hidden="true">
-    <div class="ambient-mesh ambient-mesh-violet"></div>
-    <div class="ambient-mesh ambient-mesh-mint"></div>
-    <div class="ambient-grid"></div>
+  <!-- Spendbook Expense Ledger (served by Flask legacy /stillbook Stillbook route when hosted via app.py) -->
+  <!-- PAGE-OPEN KINETIC INTRO OVERLAY (z-index: 9999, Orange Avenue editorial serif, 7.0s cinematic sequence) -->
+  <div id="kinetic-intro-overlay" class="kinetic-intro-overlay" role="dialog" aria-modal="true" aria-label="Spendbook intro animation">
+    <div class="kinetic-intro-ambient" aria-hidden="true"></div>
+
+    <div class="kinetic-intro-stage">
+      <p class="kinetic-intro-kicker" id="kinetic-intro-kicker">
+        <span class="scan-dot" aria-hidden="true"></span>
+        SPENDBOOK // EDITORIAL LAUNCH
+      </p>
+
+      <h2 class="kinetic-intro-sentence" aria-label="Introducing our Personal Calculator, now known as Spendbook">
+        <span class="intro-line">
+          <span class="intro-frag intro-frag-light" data-fx="-150" data-fy="-88" data-fr="-16" data-flip="1">Introducing</span>
+          <span class="intro-frag intro-frag-light" data-fx="95" data-fy="-112" data-fr="14" data-flip="0">our</span>
+          <span class="intro-frag intro-frag-med" data-fx="-180" data-fy="64" data-fr="-12" data-flip="1">Personal</span>
+          <span class="intro-frag intro-frag-med" data-fx="165" data-fy="86" data-fr="18" data-flip="1">Calculator,</span>
+        </span>
+
+        <span class="intro-line intro-line-brand">
+          <svg id="kinetic-intro-wave" class="intro-svg-wave" viewBox="0 0 124 44" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="introWaveGrad" x1="4" y1="22" x2="120" y2="22" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#9945ff"/>
+                <stop offset="50%" stop-color="#dfcdf5"/>
+                <stop offset="100%" stop-color="#14f195"/>
+              </linearGradient>
+            </defs>
+            <path d="M6 26C22 6 38 6 56 22C74 38 92 38 118 14" stroke="url(#introWaveGrad)" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M12 34C28 16 44 16 62 29C80 41 96 38 118 22" stroke="#14f195" stroke-opacity="0.4" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="6" cy="26" r="3.6" fill="#9945ff"/>
+            <circle cx="118" cy="14" r="4" fill="#14f195"/>
+          </svg>
+
+          <span class="intro-frag intro-frag-light" data-fx="-125" data-fy="-96" data-fr="15" data-flip="1">now</span>
+          <span class="intro-frag intro-frag-light" data-fx="135" data-fy="-72" data-fr="-14" data-flip="0">known</span>
+          <span class="intro-frag intro-frag-light" data-fx="-90" data-fy="104" data-fr="19" data-flip="1">as</span>
+
+          <span id="kinetic-brand-word" class="intro-brand-word">
+            <span id="kinetic-shimmer-sweep" class="intro-shimmer-sweep" aria-hidden="true"></span>
+            <span class="intro-frag intro-frag-char" data-fx="220" data-fy="-78" data-fr="22" data-flip="1">S</span><span class="intro-frag intro-frag-char" data-fx="165" data-fy="92" data-fr="-18" data-flip="1">p</span><span class="intro-frag intro-frag-char" data-fx="110" data-fy="-104" data-fr="16" data-flip="1">e</span><span class="intro-frag intro-frag-char" data-fx="55" data-fy="84" data-fr="-20" data-flip="1">n</span><span class="intro-frag intro-frag-char" data-fx="0" data-fy="-92" data-fr="12" data-flip="1">d</span><span class="intro-frag intro-frag-char" data-fx="-55" data-fy="96" data-fr="-16" data-flip="1">b</span><span class="intro-frag intro-frag-char" data-fx="-110" data-fy="-86" data-fr="20" data-flip="1">o</span><span class="intro-frag intro-frag-char" data-fx="-165" data-fy="78" data-fr="-22" data-flip="1">o</span><span class="intro-frag intro-frag-char" data-fx="-220" data-fy="-98" data-fr="18" data-flip="1">k</span>
+          </span>
+        </span>
+      </h2>
+
+      <div class="kinetic-intro-bar-track" aria-hidden="true">
+        <div id="kinetic-intro-bar" class="kinetic-intro-bar-fill"></div>
+      </div>
+    </div>
+
+    <button id="skip-intro-btn" class="kinetic-skip-btn" type="button" aria-label="Skip intro animation">
+      Skip Intro →
+    </button>
   </div>
 
-  <!-- A. Sticky Top Navigation Bar (height: 64px, z-index: 50) -->
-  <header class="top-nav" id="top-nav">
-    <div class="nav-inner">
-      <div class="nav-brand-group">
-        <a href="#hero" class="nav-brand" data-nav-view="overview" aria-label="Spendbook Expense Ledger home">
-          <span class="vault-mark" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-              <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" stroke="url(#vaultStroke)" stroke-width="1.8" />
-              <path d="M7.5 12H16.5M12 7.5V16.5" stroke="rgba(243,244,246,0.22)" stroke-width="1.2" stroke-linecap="round" />
-              <circle cx="12" cy="12" r="3.4" fill="#10B981" />
-              <circle cx="12" cy="12" r="1.4" fill="#0E1117" />
-              <defs>
-                <linearGradient id="vaultStroke" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
-                  <stop stop-color="#8B5CF6" />
-                  <stop offset="1" stop-color="#10B981" />
-                </linearGradient>
-              </defs>
-            </svg>
-          </span>
-          <span class="brand-wordmark">Spendbook</span>
-        </a>
-        <span class="brand-pill">EXPENSE LEDGER</span>
-      </div>
+  <!-- FIXED 60FPS SCROLL-REACTIVE LIQUID LIGHT BACKGROUND (z-index: 0, pointer-events: none) -->
+  <div class="ambient-canvas" id="ambient-canvas" aria-hidden="true">
+    <div class="ambient-layer ambient-orb ambient-orb-violet" data-parallax="violet"></div>
+    <div class="ambient-layer ambient-orb ambient-orb-mint" data-parallax="mint"></div>
+    <div class="ambient-layer ambient-orb ambient-orb-lavender" data-parallax="lavender"></div>
+    <svg class="ambient-layer ambient-ribbon" data-parallax="ribbon" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" fill="none">
+      <defs>
+        <linearGradient id="ambientRibbonCore" x1="120" y1="860" x2="1520" y2="80" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#050409" stop-opacity="0"/>
+          <stop offset="30%" stop-color="#120d1f" stop-opacity="0.72"/>
+          <stop offset="72%" stop-color="#090812" stop-opacity="0.65"/>
+          <stop offset="100%" stop-color="#050508" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="ambientRibbonViolet" x1="140" y1="820" x2="1560" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#9945ff" stop-opacity="0"/>
+          <stop offset="32%" stop-color="#9945ff" stop-opacity="0.52"/>
+          <stop offset="68%" stop-color="#dfcdf5" stop-opacity="0.38"/>
+          <stop offset="100%" stop-color="#14f195" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="ambientRibbonMint" x1="220" y1="880" x2="1580" y2="210" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#14f195" stop-opacity="0"/>
+          <stop offset="40%" stop-color="#14f195" stop-opacity="0.38"/>
+          <stop offset="76%" stop-color="#9945ff" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#14f195" stop-opacity="0"/>
+        </linearGradient>
+        <filter id="ambientBlur" x="-15%" y="-15%" width="130%" height="130%">
+          <feGaussianBlur stdDeviation="20"/>
+        </filter>
+      </defs>
+      <path class="svg-blur-glow" d="M-80 860 C260 670, 490 540, 820 460 C1140 382, 1340 210, 1680 65"
+            stroke="#9945ff" stroke-opacity="0.16" stroke-width="120" stroke-linecap="round" filter="url(#ambientBlur)"/>
+      <path class="svg-blur-glow" d="M-40 890 C310 720, 560 610, 910 530 C1210 462, 1410 300, 1710 155"
+            stroke="#14f195" stroke-opacity="0.12" stroke-width="76" stroke-linecap="round" filter="url(#ambientBlur)"/>
+      <path d="M-90 865 C260 675, 495 545, 830 465 C1150 388, 1350 215, 1690 70"
+            stroke="url(#ambientRibbonCore)" stroke-width="92" stroke-linecap="round"/>
+      <path d="M-80 822 C266 632, 502 502, 836 422 C1156 346, 1356 172, 1690 28"
+            stroke="url(#ambientRibbonViolet)" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M-50 908 C295 720, 530 590, 862 510 C1182 434, 1380 262, 1705 118"
+            stroke="url(#ambientRibbonMint)" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>
+    <div class="ambient-layer ambient-streaks" data-parallax="streaks">
+      <span class="kinetic-streak" style="--y:12%;--w:34vw;--dur:7.5s;--delay:-1.2s;--peak:0.55"></span>
+      <span class="kinetic-streak is-violet" style="--y:24%;--w:46vw;--dur:10s;--delay:-6s;--peak:0.6"></span>
+      <span class="kinetic-streak" style="--y:39%;--w:28vw;--dur:6.4s;--delay:-3.4s;--peak:0.45"></span>
+      <span class="kinetic-streak is-violet" style="--y:55%;--w:40vw;--dur:8.8s;--delay:-0.6s;--peak:0.5"></span>
+      <span class="kinetic-streak" style="--y:68%;--w:52vw;--dur:11.5s;--delay:-8s;--peak:0.58"></span>
+      <span class="kinetic-streak is-violet" style="--y:83%;--w:30vw;--dur:7s;--delay:-4.6s;--peak:0.45"></span>
+    </div>
+    <div class="ambient-layer ambient-scanlines" data-parallax="scanlines"></div>
+    <div class="ambient-vignette"></div>
+  </div>
 
-      <!-- Center Navigation Tabs with Sliding Active Indicator -->
-      <nav class="nav-tabs" id="nav-tabs" aria-label="Workspace views">
-        <div class="nav-tabs-track" id="nav-tabs-track" role="tablist">
-          <button type="button" role="tab" class="nav-tab is-active" data-view="overview" aria-selected="true">Overview</button>
-          <button type="button" role="tab" class="nav-tab" data-view="metrics" aria-selected="false">Metrics</button>
-          <button type="button" role="tab" class="nav-tab" data-view="ledger" aria-selected="false">Ledger</button>
-          <button type="button" role="tab" class="nav-tab" data-view="breakdown" aria-selected="false">Breakdown</button>
-          <button type="button" role="tab" class="nav-tab" data-view="tools" aria-selected="false">Tools</button>
-          <button type="button" role="tab" class="nav-tab" data-view="team" aria-selected="false">Team</button>
-          <span class="nav-tab-indicator" id="nav-tab-indicator" aria-hidden="true"></span>
-        </div>
+  <header class="navbar" id="top-nav">
+    <div class="nav-container">
+      <a class="brand" href="#top" aria-label="Spendbook Expense Ledger home">
+        <span class="brand-glyph" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M4 16.5L7.6 13H20L16.4 16.5H4Z" fill="#14f195"/>
+            <path d="M4 11.75L7.6 8.25H20L16.4 11.75H4Z" fill="#ffffff" fill-opacity="0.92"/>
+            <path d="M4 7L7.6 3.5H20L16.4 7H4Z" fill="#9945ff"/>
+          </svg>
+        </span>
+        <span class="brand-name">Spendbook</span>
+        <span class="brand-tag">EXPENSE LEDGER</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a class="nav-link" href="#metrics">Metrics</a>
+        <a class="nav-link" href="#terminal">Ledger</a>
+        <a class="nav-link" href="#breakdown">Breakdown</a>
+        <a class="nav-link" href="#tools">Tools</a>
+        <a class="nav-link" href="#team">Team</a>
       </nav>
 
-      <!-- Right Action Controls -->
       <div class="nav-controls">
-        <label class="month-select-wrap" for="month-select">
-          <span class="sr-only">Select active month</span>
-          <select id="month-select" class="month-select" aria-label="Filter expenses by month">
-            <option value="2026-12" selected>December 2026</option>
-            <option value="2026-11">November 2026</option>
-            <option value="2026-10">October 2026</option>
-            <option value="all">All Months</option>
-          </select>
-          <svg class="select-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
+        <label class="nav-month" aria-label="Active month">
+          <span class="nav-month-label">MONTH</span>
+          <input id="month" type="month" aria-label="Viewing month">
         </label>
-
-        <div class="vault-status-pill" id="vault-status-pill" title="Data stored privately in your browser local vault">
-          <span class="status-pulse-dot" aria-hidden="true"></span>
-          <span id="vault-status-text">LOCAL VAULT</span>
-        </div>
+        <span id="sync-status" class="sync-pill" data-tone="idle" aria-live="polite">
+          <span class="scan-dot" aria-hidden="true"></span>
+          <span id="sync-label">SYNCING</span>
+        </span>
+        <button class="nav-cta open-expense-trigger" type="button">
+          <span>+ Expense</span>
+        </button>
+        <button class="nav-signout sign-out" type="button" hidden>Sign out</button>
 
         <!-- === THEME TOGGLE BUTTON START === -->
         <!--
@@ -101,655 +173,1037 @@
           MIT License, Copyright (c) andrew-demchenk0 (A)
         -->
         <div class="theme-switch-wrap">
-          <label class="theme-switch" title="Switch to White Mode">
-            <span class="theme-switch-sun" aria-hidden="true">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="#ffd43b"><circle r="5" cy="12" cx="12"></circle><path d="m21 13h-1a1 1 0 0 1 0-2h1a1 1 0 0 1 0 2zm-17 0h-1a1 1 0 0 1 0-2h1a1 1 0 0 1 0 2zm13.66-5.66a1 1 0 0 1 -.66-.29 1 1 0 0 1 0-1.41l.71-.71a1 1 0 1 1 1.41 1.41l-.71.71a1 1 0 0 1 -.75.29zm-12.02 12.02a1 1 0 0 1 -.71-.29 1 1 0 0 1 0-1.41l.71-.66a1 1 0 0 1 1.41 1.41l-.71.71a1 1 0 0 1 -.7.24zm6.36-14.36a1 1 0 0 1 -1-1v-1a1 1 0 0 1 2 0v1a1 1 0 0 1 -1 1zm0 17a1 1 0 0 1 -1-1v-1a1 1 0 0 1 2 0v1a1 1 0 0 1 -1 1zm-5.66-14.66a1 1 0 0 1 -.7-.29l-.71-.71a1 1 0 0 1 1.41-1.41l.71.71a1 1 0 0 1 0 1.41 1 1 0 0 1 -.71.29zm12.02 12.02a1 1 0 0 1 -.7-.29l-.66-.71a1 1 0 0 1 1.36-1.36l.71.71a1 1 0 0 1 0 1.41 1 1 0 0 1 -.71.24z"></path></g></svg>
-            </span>
-            <span class="theme-switch-moon" aria-hidden="true">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><path d="m223.5 32c-123.5 0-223.5 100.3-223.5 224s100 224 223.5 224c60.6 0 115.5-24.2 155.8-63.4 5-4.9 6.3-12.5 3.1-18.7s-10.1-9.7-17-8.5c-9.8 1.7-19.8 2.6-30.1 2.6-96.9 0-175.5-78.8-175.5-176 0-65.8 36-123.1 89.3-153.3 6.1-3.5 9.2-10.5 7.7-17.3s-7.3-11.9-14.3-12.5c-6.3-.5-12.6-.8-19-.8z"></path></svg>
-            </span>
-            <input type="checkbox" id="theme-toggle-input" class="theme-switch-input" checked aria-label="Switch to White Mode" />
+          <label class="theme-switch" title="Switch between White Mode and Black Mode">
+            <span class="theme-switch-sun" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="#ffd43b"><circle r="5" cy="12" cx="12"></circle><path d="m21 13h-1a1 1 0 0 1 0-2h1a1 1 0 0 1 0 2zm-17 0h-1a1 1 0 0 1 0-2h1a1 1 0 0 1 0 2zm13.66-5.66a1 1 0 0 1 -.66-.29 1 1 0 0 1 0-1.41l.71-.71a1 1 0 1 1 1.41 1.41l-.71.71a1 1 0 0 1 -.75.29zm-12.02 12.02a1 1 0 0 1 -.71-.29 1 1 0 0 1 0-1.41l.71-.66a1 1 0 0 1 1.41 1.41l-.71.71a1 1 0 0 1 -.7.24zm6.36-14.36a1 1 0 0 1 -1-1v-1a1 1 0 0 1 2 0v1a1 1 0 0 1 -1 1zm0 17a1 1 0 0 1 -1-1v-1a1 1 0 0 1 2 0v1a1 1 0 0 1 -1 1zm-5.66-14.66a1 1 0 0 1 -.7-.29l-.71-.71a1 1 0 0 1 1.41-1.41l.71.71a1 1 0 0 1 0 1.41 1 1 0 0 1 -.71.29zm12.02 12.02a1 1 0 0 1 -.7-.29l-.66-.71a1 1 0 0 1 1.36-1.36l.71.71a1 1 0 0 1 0 1.41 1 1 0 0 1 -.71.24z"></path></g></svg></span>
+            <span class="theme-switch-moon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><path d="m223.5 32c-123.5 0-223.5 100.3-223.5 224s100 224 223.5 224c60.6 0 115.5-24.2 155.8-63.4 5-4.9 6.3-12.5 3.1-18.7s-10.1-9.7-17-8.5c-9.8 1.7-19.8 2.6-30.1 2.6-96.9 0-175.5-78.8-175.5-176 0-65.8 36-123.1 89.3-153.3 6.1-3.5 9.2-10.5 7.7-17.3s-7.3-11.9-14.3-12.5c-6.3-.5-12.6-.8-19-.8z"></path></svg></span>
+            <input id="theme-toggle-input" type="checkbox" class="theme-switch-input" checked aria-label="Toggle dark and light mode">
             <span class="theme-switch-slider"></span>
           </label>
         </div>
         <!-- === THEME TOGGLE BUTTON END === -->
+
+        <button id="mobile-menu-toggle" class="mobile-menu-btn" type="button" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Toggle navigation menu">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3 6H17M3 10H17M3 14H17" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+          </svg>
+        </button>
       </div>
     </div>
 
-    <!-- Mobile Horizontal Tab Strip (keeps top bar crisp at 375px) -->
-    <div class="mobile-tabs-strip" id="mobile-tabs-strip" aria-label="Mobile workspace views">
-      <div class="mobile-tabs-track" id="mobile-tabs-track" role="tablist">
-        <button type="button" role="tab" class="mobile-tab is-active" data-view="overview" aria-selected="true">Overview</button>
-        <button type="button" role="tab" class="mobile-tab" data-view="metrics" aria-selected="false">Metrics</button>
-        <button type="button" role="tab" class="mobile-tab" data-view="ledger" aria-selected="false">Ledger</button>
-        <button type="button" role="tab" class="mobile-tab" data-view="breakdown" aria-selected="false">Breakdown</button>
-        <button type="button" role="tab" class="mobile-tab" data-view="tools" aria-selected="false">Tools</button>
-        <button type="button" role="tab" class="mobile-tab" data-view="team" aria-selected="false">Team</button>
-        <span class="mobile-tab-indicator" id="mobile-tab-indicator" aria-hidden="true"></span>
-      </div>
-    </div>
-
-    <!-- 2px Luminous Violet-to-Mint Scroll Progress Hairline -->
+    <!-- 2px Mint-to-Violet Scroll Progress Hairline -->
     <div class="scroll-progress-track" aria-hidden="true">
-      <div class="scroll-progress-bar" id="scroll-progress-bar"></div>
+      <div id="scroll-progress-bar" class="scroll-progress-bar"></div>
+    </div>
+
+    <div id="mobile-drawer" class="mobile-drawer" hidden>
+      <div class="mobile-drawer-inner">
+        <a class="mobile-link" href="#metrics">Metrics</a>
+        <a class="mobile-link" href="#terminal">Ledger Terminal</a>
+        <a class="mobile-link" href="#breakdown">Category Breakdown</a>
+        <a class="mobile-link" href="#tools">Quick Tools</a>
+        <a class="mobile-link" href="#team">Core Team</a>
+        <div class="mobile-drawer-actions">
+          <button class="btn-secondary-sm open-expense-trigger" type="button">+ Record Expense</button>
+          <button class="btn-secondary-sm open-budget-trigger" type="button">Budget Planner</button>
+          <button class="btn-secondary-sm export-csv-trigger" type="button">Export CSV</button>
+          <button class="btn-secondary-sm sign-out" type="button" hidden>Sign out</button>
+        </div>
+      </div>
     </div>
   </header>
 
-  <main class="app-shell" id="app-main">
-    <!-- B. Hero Section -->
-    <section class="hero-section" id="hero" data-section="overview">
-      <div class="hero-content">
-        <p class="hero-eyebrow hero-stagger" style="--stagger: 0">
-          <span class="eyebrow-dot" aria-hidden="true"></span>
-          SPENDBOOK // SELF-CONTAINED LOCAL VAULT
-        </p>
+  <main id="top" class="page-main">
+    <!-- AUTO-PLAYING GSAP CONTINUOUS HORIZONTAL TICKER-TAPE TOP BANNER -->
+    <section class="ticker-marquee-section" id="spendbook-marquee" aria-label="Spendbook kinetic brand banner">
+      <div class="ticker-viewport">
+        <div id="spendbook-marquee-track" class="ticker-track">
+          <div class="ticker-group">
+            <span class="ticker-light">Introducing our</span>
+            <span class="ticker-med">Personal Calculator</span>
 
-        <h1 class="hero-headline hero-stagger" style="--stagger: 1">
-          Precision control over every rupee you spend.
-        </h1>
-
-        <p class="hero-subheadline hero-stagger" style="--stagger: 2">
-          Track monthly cash flow, monitor budget runway, and audit every transaction inside a high-contrast dark ledger built for daily clarity.
-        </p>
-
-        <div class="hero-cta-row hero-stagger" style="--stagger: 3">
-          <button type="button" class="btn-primary-pill" id="open-expense-btn">
-            <span>Record expense</span>
-            <span class="btn-arrow" aria-hidden="true">→</span>
-          </button>
-          <button type="button" class="btn-glass-pill" id="open-budget-btn">
-            <span>Set monthly budget</span>
-          </button>
-          <span class="shortcut-hint" aria-hidden="true">
-            Press <kbd>N</kbd> to quick-log
-          </span>
-        </div>
-
-        <!-- One-Tap Demo Preset Strip -->
-        <div class="preset-strip hero-stagger" style="--stagger: 4" aria-label="One-tap demo expense presets">
-          <span class="preset-label">QUICK TEST:</span>
-          <button type="button" class="preset-pill" data-preset-title="Specialty Coffee & Croissant" data-preset-category="Food" data-preset-amount="150" data-preset-notes="Quick café stop">
-            <span class="preset-plus">+₹150</span> Coffee
-          </button>
-          <button type="button" class="preset-pill" data-preset-title="Monthly Utility & Gas Bill" data-preset-category="Bills" data-preset-amount="1400" data-preset-notes="Recurring bill autopay">
-            <span class="preset-plus">+₹1,400</span> Bills
-          </button>
-          <button type="button" class="preset-pill preset-pill-spike" data-preset-title="Hardware Upgrade Spike" data-preset-category="Tech" data-preset-amount="9500" data-preset-notes="High-ticket equipment spike">
-            <span class="preset-plus">+₹9,500</span> Spike
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- C. Metrics & Budget Runway Section -->
-    <section class="workspace-section" id="metrics-section" data-section="metrics" aria-labelledby="metrics-heading">
-      <div class="section-header" data-reveal>
-        <div>
-          <p class="section-eyebrow">01 // RUNWAY TELEMETRY</p>
-          <h2 class="section-title" id="metrics-heading">Metrics &amp; Budget Runway</h2>
-        </div>
-        <span class="period-chip mono-num" id="metrics-period-chip">DECEMBER 2026</span>
-      </div>
-
-      <!-- Full-Width Budget Runway Hero Card -->
-      <article class="glass-card runway-card" id="runway-card" data-stage="safe" data-reveal>
-        <div class="runway-card-top">
-          <div class="runway-title-group">
-            <span class="card-kicker">BUDGET RUNWAY MONITOR</span>
-            <div class="runway-heading-row">
-              <h3 class="card-heading">Monthly Utilization</h3>
-              <span class="runway-stage-badge" id="runway-stage-badge">SAFE RUNWAY</span>
-            </div>
-          </div>
-
-          <!-- Inline-Editable Monthly Budget Control -->
-          <div class="inline-budget-wrap">
-            <span class="inline-budget-label">MONTHLY LIMIT</span>
-            <div class="inline-budget-control" id="inline-budget-display">
-              <button type="button" class="inline-budget-btn mono-num" id="inline-budget-trigger" title="Click to edit monthly budget inline">
-                <span id="runway-limit-value">₹50,000.00</span>
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path d="M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.8 12.4 2.5 13.5l1.1-3.3 7.7-7.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
-                </svg>
-              </button>
-            </div>
-            <form class="inline-budget-form" id="inline-budget-form" hidden>
-              <span class="inline-rupee">₹</span>
-              <input type="number" id="inline-budget-input" min="100" max="100000000" step="100" aria-label="Edit monthly budget limit in rupees" />
-              <button type="submit" class="inline-save-btn">Save</button>
-              <button type="button" class="inline-cancel-btn" id="inline-budget-cancel" aria-label="Cancel inline budget edit">✕</button>
-            </form>
-          </div>
-        </div>
-
-        <!-- 4 Telemetry Stat Columns -->
-        <div class="runway-stats-grid">
-          <div class="runway-stat">
-            <span class="stat-label">Monthly Budget Limit</span>
-            <strong class="stat-value mono-num" id="stat-budget-limit">₹50,000.00</strong>
-          </div>
-          <div class="runway-stat">
-            <span class="stat-label">Total Spent</span>
-            <strong class="stat-value mono-num" id="stat-total-spent">₹0.00</strong>
-          </div>
-          <div class="runway-stat">
-            <span class="stat-label">Remaining Runway</span>
-            <strong class="stat-value mono-num" id="stat-remaining-runway">₹50,000.00</strong>
-          </div>
-          <div class="runway-stat">
-            <span class="stat-label">Daily Safe-Spend Allowance</span>
-            <strong class="stat-value mono-num stat-accent-mint" id="stat-daily-allowance">₹0.00</strong>
-            <span class="stat-sub mono-num" id="stat-days-left">23 days remaining</span>
-          </div>
-        </div>
-
-        <!-- Dynamic Multi-Stage Progress Bar -->
-        <div class="runway-bar-block">
-          <div class="runway-bar-meta">
-            <span class="mono-num" id="runway-pct-label">0.0% UTILIZED</span>
-            <span class="mono-num runway-threshold-note" id="runway-threshold-note">&lt;65% Safe · 65–89% Caution · ≥90% Alert</span>
-          </div>
-          <div class="runway-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="runway-progressbar">
-            <div class="runway-fill" id="runway-fill"></div>
-            <span class="runway-tick" style="left: 65%" aria-hidden="true"></span>
-            <span class="runway-tick" style="left: 90%" aria-hidden="true"></span>
-          </div>
-        </div>
-      </article>
-
-      <!-- 3-Column KPI Metric Cards -->
-      <div class="kpi-grid">
-        <article class="glass-card kpi-card" data-reveal style="--reveal-delay: 40ms">
-          <div class="kpi-top">
-            <span class="kpi-label">Total Balance</span>
-            <span class="kpi-badge kpi-badge-mint mono-num" id="kpi-balance-badge">HEALTHY</span>
-          </div>
-          <p class="kpi-value mono-num" id="kpi-total-balance">₹50,000.00</p>
-          <p class="kpi-foot" id="kpi-balance-sub">Monthly Budget minus Total Spend</p>
-        </article>
-
-        <article class="glass-card kpi-card" data-reveal style="--reveal-delay: 90ms">
-          <div class="kpi-top">
-            <span class="kpi-label">Monthly Spend</span>
-            <span class="kpi-badge kpi-badge-violet mono-num" id="kpi-tx-count">0 TXNS</span>
-          </div>
-          <p class="kpi-value mono-num" id="kpi-monthly-spend">₹0.00</p>
-          <p class="kpi-foot" id="kpi-spend-sub">Avg ₹0.00 per transaction</p>
-        </article>
-
-        <article class="glass-card kpi-card" data-reveal style="--reveal-delay: 140ms">
-          <div class="kpi-top">
-            <span class="kpi-label">Remaining Runway</span>
-            <span class="kpi-badge kpi-badge-neutral mono-num" id="kpi-top-cat">TOP: —</span>
-          </div>
-          <p class="kpi-value mono-num" id="kpi-runway-pct">100.0%</p>
-          <p class="kpi-foot" id="kpi-runway-sub">Highest category allocation share</p>
-        </article>
-      </div>
-    </section>
-
-    <!-- D. Transaction Ledger Section -->
-    <section class="workspace-section" id="ledger-section" data-section="ledger" aria-labelledby="ledger-heading">
-      <div class="section-header" data-reveal>
-        <div>
-          <p class="section-eyebrow">02 // AUDITABLE STREAM</p>
-          <h2 class="section-title" id="ledger-heading">Transaction Ledger</h2>
-        </div>
-        <button type="button" class="btn-inline-add" id="ledger-add-btn">+ Record expense</button>
-      </div>
-
-      <div class="glass-card ledger-card" data-reveal>
-        <!-- Filter & Search Toolbar -->
-        <div class="ledger-toolbar">
-          <div class="search-box">
-            <svg class="search-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.7" />
-              <path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            <!-- Inline Visual Punctuation 1: Luminous Curved Wave Ribbon -->
+            <svg class="ticker-svg ticker-svg-wave" viewBox="0 0 120 44" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="tickerWaveGrad1" x1="4" y1="22" x2="116" y2="22" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#9945ff"/>
+                  <stop offset="52%" stop-color="#dfcdf5"/>
+                  <stop offset="100%" stop-color="#14f195"/>
+                </linearGradient>
+              </defs>
+              <path d="M6 26C22 6 38 6 54 22C70 38 86 38 114 14" stroke="url(#tickerWaveGrad1)" stroke-width="3.2" stroke-linecap="round"/>
+              <path d="M12 33C28 15 44 15 60 28C76 40 92 38 114 22" stroke="#14f195" stroke-opacity="0.38" stroke-width="1.6" stroke-linecap="round"/>
+              <circle cx="6" cy="26" r="3.5" fill="#9945ff"/>
+              <circle cx="114" cy="14" r="4" fill="#14f195"/>
             </svg>
-            <input
-              type="search"
-              id="ledger-search-input"
-              class="search-input"
-              placeholder="Search merchant, title, or note…"
-              aria-label="Search transactions by keyword"
-              autocomplete="off"
-            />
-          </div>
 
-          <label class="sort-wrap" for="ledger-sort-select">
-            <span class="sort-label">SORT</span>
-            <select id="ledger-sort-select" class="sort-select" aria-label="Sort transactions">
-              <option value="newest" selected>Newest First</option>
-              <option value="highest">Highest Amount</option>
-              <option value="lowest">Lowest Amount</option>
-            </select>
-          </label>
-        </div>
+            <span class="ticker-light">now known as</span>
+            <span class="ticker-brand">Spendbook<sup class="ticker-mono-sup">LEDGER</sup></span>
 
-        <!-- Category Filter Pills with Live Item Counts -->
-        <div class="category-pills-bar" id="category-pills-bar" role="group" aria-label="Filter ledger by category">
-          <!-- Rendered dynamically by app.js -->
-        </div>
-
-        <!-- Desktop Table / Responsive Mobile Cards -->
-        <div class="ledger-table-wrap" id="ledger-table-wrap">
-          <table class="ledger-table" aria-label="Expense transactions">
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Description / Merchant</th>
-                <th scope="col">Category</th>
-                <th scope="col" class="col-amount">Amount (₹)</th>
-                <th scope="col" class="col-actions"><span class="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody id="ledger-tbody">
-              <!-- Rows injected cleanly via DOM APIs -->
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Sleek Empty State -->
-        <div class="ledger-empty" id="ledger-empty" hidden>
-          <div class="empty-vault-art" aria-hidden="true">
-            <svg width="56" height="56" viewBox="0 0 56 56" fill="none">
-              <rect x="7" y="10" width="42" height="36" rx="10" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
-              <circle cx="28" cy="28" r="9" stroke="#8B5CF6" stroke-width="1.8" />
-              <circle cx="28" cy="28" r="3" fill="#10B981" />
+            <!-- Inline Visual Punctuation 2: Glowing ₹ Coin / Spark Badge -->
+            <svg class="ticker-svg ticker-svg-coin" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="tickerCoinRing1" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#14f195"/>
+                  <stop offset="55%" stop-color="#dfcdf5"/>
+                  <stop offset="100%" stop-color="#9945ff"/>
+                </linearGradient>
+              </defs>
+              <circle cx="32" cy="32" r="24" fill="rgba(13, 12, 17, 0.9)" stroke="url(#tickerCoinRing1)" stroke-width="2.2"/>
+              <circle cx="32" cy="32" r="18.5" stroke="rgba(236, 228, 253, 0.16)" stroke-width="1" stroke-dasharray="3 3"/>
+              <path d="M24 22H40M24 28.5H39M25 22C31.5 22 34.5 24.4 34.5 28.5C34.5 32.8 31 35 25 35L36.5 45" stroke="#14f195" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M53 10L54.8 14.2L59 16L54.8 17.8L53 22L51.2 17.8L47 16L51.2 14.2L53 10Z" fill="#9945ff"/>
             </svg>
-          </div>
-          <h3 class="empty-title">No transactions match this filter</h3>
-          <p class="empty-copy" id="empty-state-copy">Adjust your keyword or category filter, or log a new expense into your local vault.</p>
-          <div class="empty-actions">
-            <button type="button" class="btn-primary-pill btn-sm" id="empty-record-btn">Record first expense →</button>
-            <button type="button" class="btn-glass-pill btn-sm" id="empty-clear-filters-btn" hidden>Clear filters</button>
-          </div>
-        </div>
 
-        <footer class="ledger-footer">
-          <span class="mono-num" id="ledger-showing-count">Showing 0 transactions</span>
-          <span class="mono-num" id="ledger-filtered-total">Filtered Sum: ₹0.00</span>
-        </footer>
-      </div>
-    </section>
+            <span class="ticker-med">precision control</span>
 
-    <!-- E. Visual Analytics Section (Side-by-Side 62% / 38%) -->
-    <section class="workspace-section" id="breakdown-section" data-section="breakdown" aria-labelledby="breakdown-heading">
-      <div class="section-header" data-reveal>
-        <div>
-          <p class="section-eyebrow">03 // VISUAL ANALYTICS</p>
-          <h2 class="section-title" id="breakdown-heading">Spend Breakdown &amp; Behavioral Telemetry</h2>
-        </div>
-      </div>
+            <!-- Inline Visual Punctuation 3: Luminous Frequency Pulse Waveform -->
+            <svg class="ticker-svg ticker-svg-pulse" viewBox="0 0 132 48" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="tickerPulseGrad1" x1="4" y1="24" x2="128" y2="24" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#14f195"/>
+                  <stop offset="50%" stop-color="#9945ff"/>
+                  <stop offset="100%" stop-color="#14f195"/>
+                </linearGradient>
+              </defs>
+              <line x1="4" y1="24" x2="128" y2="24" stroke="rgba(236, 228, 253, 0.16)" stroke-width="1.2"/>
+              <path d="M6 24H26L34 12L44 38L56 8L68 40L80 16L90 30L98 24H126" stroke="url(#tickerPulseGrad1)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="56" cy="8" r="4.2" fill="#14f195" stroke="#0d0c11" stroke-width="1.8"/>
+              <circle cx="80" cy="16" r="3.8" fill="#9945ff" stroke="#0d0c11" stroke-width="1.6"/>
+            </svg>
 
-      <div class="analytics-dual-grid">
-        <!-- Left (~62%): Interactive Combo Expense Chart (Canvas 2D) -->
-        <article class="glass-card combo-panel" id="spend-velocity" data-reveal aria-labelledby="combo-chart-title">
-          <header class="panel-head">
-            <div>
-              <p class="card-kicker">
-                <span class="live-dot-mint" aria-hidden="true"></span>
-                COMBO TELEMETRY // CANVAS 2D
-              </p>
-              <h3 class="card-heading" id="combo-chart-title">Expense Bars &amp; Cumulative Spline</h3>
-            </div>
-            <div class="panel-controls">
-              <div class="segmented-tabs" role="tablist" aria-label="Combo chart grouping">
-                <button type="button" role="tab" class="seg-btn is-active" data-combo-mode="category" aria-selected="true">By Category</button>
-                <button type="button" role="tab" class="seg-btn" data-combo-mode="recent" aria-selected="false">Recent Flow</button>
-              </div>
-              <button type="button" class="btn-icon-mono" id="combo-replay-btn" title="Replay bar and spline animation">↻ Replay</button>
-            </div>
-          </header>
+            <span class="ticker-light">over every <strong class="ticker-mint-word">rupee</strong> you spend.</span>
 
-          <div class="combo-legend-bar">
-            <div class="legend-items">
-              <span class="legend-chip"><span class="swatch-violet" aria-hidden="true"></span>Expense Bars (₹)</span>
-              <span class="legend-chip"><span class="swatch-mint" aria-hidden="true"></span>Cumulative Spline</span>
-            </div>
-            <p class="combo-readout mono-num" id="combo-hover-readout" aria-live="polite">HOVER OR TAP BARS TO INSPECT</p>
-          </div>
-
-          <div class="combo-canvas-stage" id="combo-canvas-stage">
-            <canvas
-              id="expense-combo-canvas"
-              class="combo-canvas"
-              role="img"
-              aria-label="Interactive Canvas 2D bar and cumulative spending spline chart"
-            ></canvas>
-            <div class="canvas-tooltip mono-num" id="combo-tooltip" hidden></div>
-            <div class="canvas-empty-overlay" id="combo-empty-overlay" hidden>
-              <span class="card-kicker">AWAITING ENTRIES</span>
-              <strong>Record an expense to render spend velocity</strong>
-            </div>
-          </div>
-
-          <footer class="combo-stats-footer">
-            <div class="mini-stat">
-              <span class="mini-stat-label">PEAK BAR</span>
-              <strong class="mini-stat-value mono-num" id="combo-peak-value">₹0.00</strong>
-            </div>
-            <div class="mini-stat">
-              <span class="mini-stat-label">CUMULATIVE</span>
-              <strong class="mini-stat-value mono-num stat-accent-mint" id="combo-total-value">₹0.00</strong>
-            </div>
-            <div class="mini-stat">
-              <span class="mini-stat-label">ACTIVE SLOTS</span>
-              <strong class="mini-stat-value mono-num" id="combo-slots-value">00</strong>
-            </div>
-          </footer>
-        </article>
-
-        <!-- Right (~38%): Live Frequency Level Graph & 8-Emotion Stickman Telemetry Panel -->
-        <article class="glass-card frequency-panel" id="behavioral-frequency" data-reveal style="--reveal-delay: 80ms" aria-labelledby="frequency-panel-title">
-          <header class="panel-head">
-            <div>
-              <p class="card-kicker">
-                <span class="live-dot-violet" aria-hidden="true"></span>
-                PULSE // 8-EMOTION TELEMETRY
-              </p>
-              <h3 class="card-heading" id="frequency-panel-title">Frequency &amp; Stickman</h3>
-            </div>
-            <span class="emotion-status-pill mono-num" id="emotion-status-pill">
-              <span class="emotion-dot" id="emotion-dot" aria-hidden="true"></span>
-              <span id="emotion-status-label">STATE: HAPPINESS</span>
+            <span class="ticker-end-chip" aria-hidden="true">
+              <span class="ticker-diamond"></span>
+              SPENDBOOK // LIVE
             </span>
-          </header>
+          </div>
 
-          <div class="frequency-canvas-stage" id="frequency-canvas-stage">
-            <canvas
-              id="waveform-stickman-canvas"
-              class="frequency-canvas"
-              role="img"
-              aria-label="Live frequency level bars and reactive 8-emotion stickman inside circular radar reticle"
-            ></canvas>
-            <div class="frequency-canvas-badges mono-num" aria-hidden="true">
-              <span class="freq-badge" id="frequency-hz-badge">1.4 Hz · STEADY</span>
-              <span class="freq-badge freq-badge-lvl" id="frequency-level-badge">LVL 32%</span>
+          <!-- Seamless Duplicate Track for Infinite xPercent: -50 Loop -->
+          <div class="ticker-group" aria-hidden="true">
+            <span class="ticker-light">Introducing our</span>
+            <span class="ticker-med">Personal Calculator</span>
+
+            <svg class="ticker-svg ticker-svg-wave" viewBox="0 0 120 44" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="tickerWaveGrad2" x1="4" y1="22" x2="116" y2="22" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#9945ff"/>
+                  <stop offset="52%" stop-color="#dfcdf5"/>
+                  <stop offset="100%" stop-color="#14f195"/>
+                </linearGradient>
+              </defs>
+              <path d="M6 26C22 6 38 6 54 22C70 38 86 38 114 14" stroke="url(#tickerWaveGrad2)" stroke-width="3.2" stroke-linecap="round"/>
+              <path d="M12 33C28 15 44 15 60 28C76 40 92 38 114 22" stroke="#14f195" stroke-opacity="0.38" stroke-width="1.6" stroke-linecap="round"/>
+              <circle cx="6" cy="26" r="3.5" fill="#9945ff"/>
+              <circle cx="114" cy="14" r="4" fill="#14f195"/>
+            </svg>
+
+            <span class="ticker-light">now known as</span>
+            <span class="ticker-brand">Spendbook<sup class="ticker-mono-sup">LEDGER</sup></span>
+
+            <svg class="ticker-svg ticker-svg-coin" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="tickerCoinRing2" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#14f195"/>
+                  <stop offset="55%" stop-color="#dfcdf5"/>
+                  <stop offset="100%" stop-color="#9945ff"/>
+                </linearGradient>
+              </defs>
+              <circle cx="32" cy="32" r="24" fill="rgba(13, 12, 17, 0.9)" stroke="url(#tickerCoinRing2)" stroke-width="2.2"/>
+              <circle cx="32" cy="32" r="18.5" stroke="rgba(236, 228, 253, 0.16)" stroke-width="1" stroke-dasharray="3 3"/>
+              <path d="M24 22H40M24 28.5H39M25 22C31.5 22 34.5 24.4 34.5 28.5C34.5 32.8 31 35 25 35L36.5 45" stroke="#14f195" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M53 10L54.8 14.2L59 16L54.8 17.8L53 22L51.2 17.8L47 16L51.2 14.2L53 10Z" fill="#9945ff"/>
+            </svg>
+
+            <span class="ticker-med">precision control</span>
+
+            <svg class="ticker-svg ticker-svg-pulse" viewBox="0 0 132 48" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="tickerPulseGrad2" x1="4" y1="24" x2="128" y2="24" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#14f195"/>
+                  <stop offset="50%" stop-color="#9945ff"/>
+                  <stop offset="100%" stop-color="#14f195"/>
+                </linearGradient>
+              </defs>
+              <line x1="4" y1="24" x2="128" y2="24" stroke="rgba(236, 228, 253, 0.16)" stroke-width="1.2"/>
+              <path d="M6 24H26L34 12L44 38L56 8L68 40L80 16L90 30L98 24H126" stroke="url(#tickerPulseGrad2)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="56" cy="8" r="4.2" fill="#14f195" stroke="#0d0c11" stroke-width="1.8"/>
+              <circle cx="80" cy="16" r="3.8" fill="#9945ff" stroke="#0d0c11" stroke-width="1.6"/>
+            </svg>
+
+            <span class="ticker-light">over every <strong class="ticker-mint-word">rupee</strong> you spend.</span>
+
+            <span class="ticker-end-chip" aria-hidden="true">
+              <span class="ticker-diamond"></span>
+              SPENDBOOK // LIVE
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 1: HERO & LIQUID LIGHT STAGE -->
+    <section class="hero-stage" aria-labelledby="hero-title">
+      <div class="liquid-stage" aria-hidden="true">
+        <div class="liquid-streaks" data-parallax="hero-streaks">
+          <span class="streak streak-violet-1" style="--s:0;--drift:7s"></span>
+          <span class="streak streak-violet-2" style="--s:1;--drift:9s"></span>
+          <span class="streak streak-mint-1" style="--s:2;--drift:6s"></span>
+          <span class="streak streak-mint-2" style="--s:3;--drift:8s"></span>
+          <span class="streak streak-core" style="--s:4;--drift:5.5s"></span>
+        </div>
+        <div class="liquid-scanlines"></div>
+        <svg class="liquid-ribbon" data-parallax="hero-ribbon" viewBox="0 0 1440 780" preserveAspectRatio="xMidYMax slice" fill="none">
+          <defs>
+            <linearGradient id="ribbonBody" x1="280" y1="740" x2="1410" y2="110" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#050508"/>
+              <stop offset="45%" stop-color="#110d1b"/>
+              <stop offset="80%" stop-color="#0a0811"/>
+              <stop offset="100%" stop-color="#040407"/>
+            </linearGradient>
+            <linearGradient id="ribbonEdgeTop" x1="360" y1="700" x2="1420" y2="120" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#9945ff" stop-opacity="0"/>
+              <stop offset="28%" stop-color="#9945ff" stop-opacity="0.92"/>
+              <stop offset="68%" stop-color="#dfcdf5" stop-opacity="0.88"/>
+              <stop offset="100%" stop-color="#14f195" stop-opacity="0.72"/>
+            </linearGradient>
+            <linearGradient id="ribbonEdgeBottom" x1="420" y1="760" x2="1440" y2="220" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#14f195" stop-opacity="0"/>
+              <stop offset="35%" stop-color="#9945ff" stop-opacity="0.62"/>
+              <stop offset="76%" stop-color="#14f195" stop-opacity="0.58"/>
+              <stop offset="100%" stop-color="#9945ff" stop-opacity="0.15"/>
+            </linearGradient>
+            <filter id="ribbonGlow" x="-15%" y="-15%" width="130%" height="130%">
+              <feGaussianBlur stdDeviation="16" result="blur"/>
+            </filter>
+          </defs>
+          <path class="svg-blur-glow" d="M290 805 C510 680, 620 520, 860 445 C1095 372, 1210 210, 1510 92"
+                stroke="#9945ff" stroke-opacity="0.34" stroke-width="112" stroke-linecap="round" filter="url(#ribbonGlow)"/>
+          <path class="svg-blur-glow" d="M460 810 C670 690, 775 565, 1020 505 C1210 458, 1340 310, 1530 210"
+                stroke="#14f195" stroke-opacity="0.18" stroke-width="64" stroke-linecap="round" filter="url(#ribbonGlow)"/>
+          <path d="M250 820 C485 680, 610 505, 865 426 C1110 350, 1225 186, 1520 72"
+                stroke="url(#ribbonBody)" stroke-width="116" stroke-linecap="round"/>
+          <path d="M256 764 C490 624, 616 450, 870 370 C1114 294, 1230 130, 1518 18"
+                stroke="url(#ribbonEdgeTop)" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M275 796 C508 656, 632 484, 882 406 C1126 330, 1244 168, 1524 58"
+                stroke="#dfcdf5" stroke-opacity="0.16" stroke-width="1.2" stroke-linecap="round"/>
+          <path d="M298 866 C526 730, 646 562, 898 482 C1142 404, 1260 242, 1532 132"
+                stroke="url(#ribbonEdgeBottom)" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <div class="liquid-mask"></div>
+      </div>
+
+      <div class="container hero-content">
+        <div class="opening-copy">
+          <div class="hero-eyebrow hero-enter" style="--i:0">
+            <span class="scan-dot" aria-hidden="true"></span>
+            <span id="hero-mode-label">SPENDBOOK // PERSONAL EXPENSE CALCULATOR</span>
+          </div>
+
+          <h1 id="hero-title" class="display-title">
+            <span class="w-med hero-enter hero-line" style="--i:1">Precision control</span>
+            <span class="w-light hero-enter hero-line" style="--i:2">over every rupee you spend.</span>
+          </h1>
+
+          <p class="hero-support hero-enter" style="--i:4">
+            Track monthly cash flow, monitor budget runway, and audit every transaction inside a high-contrast dark ledger built for daily clarity.
+          </p>
+
+          <div class="hero-actions hero-enter" style="--i:5">
+            <button class="btn-primary btn-magnetic open-expense-trigger" type="button" data-magnetic>
+              <span class="cta-glow" aria-hidden="true"></span>
+              <span class="cta-ring" aria-hidden="true"></span>
+              <span class="cta-ring cta-ring-delay" aria-hidden="true"></span>
+              <span>Record expense</span>
+              <span class="btn-circle" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+                  <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </span>
+            </button>
+            <button class="btn-secondary open-budget-trigger" type="button">
+              <span>Set monthly budget</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Compact Lavender Interruption / Live Insight Card -->
+        <aside class="insight-pill-card hero-enter" style="--i:6" aria-label="Live budget insight">
+          <div class="insight-artwork" aria-hidden="true">
+            <svg class="insight-ring" viewBox="0 0 120 120" fill="none">
+              <defs>
+                <linearGradient id="insightGrad" x1="14" y1="14" x2="106" y2="106" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#14f195"/>
+                  <stop offset="100%" stop-color="#9945ff"/>
+                </linearGradient>
+              </defs>
+              <circle cx="60" cy="60" r="46" stroke="rgba(236,228,253,0.16)" stroke-width="6"/>
+              <circle id="insight-ring-arc" cx="60" cy="60" r="46" stroke="url(#insightGrad)" stroke-width="6"
+                      stroke-linecap="round" stroke-dasharray="289.02" stroke-dashoffset="289.02"
+                      transform="rotate(-90 60 60)"/>
+            </svg>
+            <div class="insight-ring-center">
+              <strong id="insight-percent" class="roll-number">0%</strong>
+              <span>USED</span>
             </div>
           </div>
 
-          <div class="frequency-cues">
-            <p class="frequency-insight" id="frequency-insight">Rewards good habits and steady budget rhythm.</p>
-            <p class="frequency-cue-line mono-num" id="frequency-body-cue">BODY CUE: Duchenne smile, relaxed forehead, open chest.</p>
-            <p class="frequency-cue-line mono-num" id="frequency-gesture-cue">GESTURE: Open palms facing up, light nodding, relaxed hands.</p>
+          <div class="insight-body">
+            <p class="insight-kicker" id="insight-kicker">LIVE INSIGHT // ACTIVE MONTH</p>
+            <h2 class="insight-title" id="insight-title">Calculating runway…</h2>
+            <p class="insight-copy" id="insight-copy">Loading your monthly balance and safe daily allowance.</p>
+            <button class="insight-cta open-budget-trigger" type="button">
+              <span>Tune budget</span>
+              <span aria-hidden="true">↗</span>
+            </button>
           </div>
-
-          <footer class="frequency-pills" id="frequency-pills" aria-label="Emotion preview filters">
-            <button type="button" class="emotion-pill active" data-emotion="auto" aria-pressed="true">Auto</button>
-            <button type="button" class="emotion-pill" data-emotion="happy" aria-pressed="false">Happy</button>
-            <button type="button" class="emotion-pill" data-emotion="surprise" aria-pressed="false">Surprise</button>
-            <button type="button" class="emotion-pill" data-emotion="anxiety" aria-pressed="false">Anxiety</button>
-            <button type="button" class="emotion-pill" data-emotion="anger" aria-pressed="false">Anger</button>
-            <button type="button" class="emotion-pill" data-emotion="fear" aria-pressed="false">Fear</button>
-            <button type="button" class="emotion-pill" data-emotion="disgust" aria-pressed="false">Disgust</button>
-            <button type="button" class="emotion-pill" data-emotion="guilt" aria-pressed="false">Guilt</button>
-            <button type="button" class="emotion-pill" data-emotion="sad" aria-pressed="false">Sad</button>
-          </footer>
-        </article>
+        </aside>
       </div>
     </section>
 
-    <!-- F. Data Vault Tools Section -->
-    <section class="workspace-section" id="tools-section" data-section="tools" aria-labelledby="tools-heading">
-      <div class="section-header" data-reveal>
-        <div>
-          <p class="section-eyebrow">04 // DATA PORTABILITY</p>
-          <h2 class="section-title" id="tools-heading">Data Vault Tools</h2>
-        </div>
-        <span class="period-chip mono-num">ZERO-CLOUD · LOCAL ONLY</span>
+    <!-- INLINE WORKSPACE ERROR (hidden unless an active API error occurs) -->
+    <div class="container">
+      <div id="error-box" class="workspace-error" hidden>
+        <p id="workspace-error" role="alert"></p>
+        <button id="retry-sync" class="btn-secondary-sm" type="button">Retry sync</button>
+      </div>
+    </div>
+
+    <!-- SECTION 2: 4-COLUMN RULED FINANCIAL PROOF GRID + GREEN SPEED FIELD -->
+    <section class="section-block proof-section" id="metrics" aria-labelledby="metrics-title">
+      <div class="speed-field" data-depth="0.12" aria-hidden="true">
+        <svg viewBox="0 0 1440 280" preserveAspectRatio="none" fill="none">
+          <defs>
+            <filter id="speedBlur" x="-10%" y="-40%" width="120%" height="180%">
+              <feGaussianBlur stdDeviation="14"/>
+            </filter>
+            <linearGradient id="mintStreak" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#14f195" stop-opacity="0"/>
+              <stop offset="45%" stop-color="#14f195" stop-opacity="0.72"/>
+              <stop offset="75%" stop-color="#55e9ab" stop-opacity="0.45"/>
+              <stop offset="100%" stop-color="#14f195" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <ellipse class="svg-blur-glow" cx="420" cy="190" rx="340" ry="18" fill="#14f195" fill-opacity="0.16" filter="url(#speedBlur)"/>
+          <ellipse class="svg-blur-glow" cx="1040" cy="215" rx="360" ry="20" fill="#14f195" fill-opacity="0.18" filter="url(#speedBlur)"/>
+          <ellipse class="svg-blur-glow" cx="760" cy="175" rx="280" ry="16" fill="#9945ff" fill-opacity="0.14" filter="url(#speedBlur)"/>
+          <rect x="80" y="168" width="460" height="2" rx="1" fill="url(#mintStreak)" opacity="0.65"/>
+          <rect x="340" y="196" width="580" height="2.5" rx="1.25" fill="url(#mintStreak)" opacity="0.8"/>
+          <rect x="780" y="152" width="420" height="2" rx="1" fill="url(#mintStreak)" opacity="0.55"/>
+          <rect x="640" y="220" width="540" height="3" rx="1.5" fill="url(#mintStreak)" opacity="0.7"/>
+          <rect x="190" y="232" width="380" height="1.5" rx="0.75" fill="url(#mintStreak)" opacity="0.45"/>
+        </svg>
       </div>
 
-      <div class="tools-grid">
-        <button type="button" class="glass-card tool-card" id="tool-export-csv" data-reveal>
-          <span class="tool-icon tool-icon-mint" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </span>
-          <span class="tool-meta mono-num">SPREADSHEET</span>
-          <strong class="tool-title">Export CSV</strong>
-          <span class="tool-desc">Download a clean CSV ledger (Date, Title, Category, Amount_INR) ready for Excel or Sheets.</span>
-        </button>
-
-        <button type="button" class="glass-card tool-card" id="tool-export-json" data-reveal style="--reveal-delay: 50ms">
-          <span class="tool-icon tool-icon-violet" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <path d="M8 4H6a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-            </svg>
-          </span>
-          <span class="tool-meta mono-num">SNAPSHOT</span>
-          <strong class="tool-title">Export JSON Backup</strong>
-          <span class="tool-desc">Save a full encrypted-ready JSON snapshot of your budgets, currency, and expense vault.</span>
-        </button>
-
-        <button type="button" class="glass-card tool-card" id="tool-import-json" data-reveal style="--reveal-delay: 100ms">
-          <span class="tool-icon tool-icon-sky" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <path d="M12 15V3m0 0l-4 4m4-4l4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </span>
-          <span class="tool-meta mono-num">RESTORE</span>
-          <strong class="tool-title">Import JSON Backup</strong>
-          <span class="tool-desc">Validate and restore a previously exported Spendbook .json backup into localStorage.</span>
-        </button>
-        <input type="file" id="json-import-file" accept=".json,application/json" hidden />
-
-        <button type="button" class="glass-card tool-card" id="tool-reset-demo" data-reveal style="--reveal-delay: 150ms">
-          <span class="tool-icon tool-icon-amber" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </span>
-          <span class="tool-meta mono-num">STARTER SEED</span>
-          <strong class="tool-title">Reset Demo Data</strong>
-          <span class="tool-desc">Restore curated Indian Rupee (₹) starter transactions across Oct–Dec 2026 in one click.</span>
-        </button>
-      </div>
-    </section>
-
-    <!-- G. Core Team Showcase -->
-    <section class="workspace-section team-section" id="team-section" data-section="team" aria-labelledby="team-heading">
-      <div class="section-header" data-reveal>
-        <div>
-          <p class="section-eyebrow">05 // CORE ARCHITECTS</p>
-          <h2 class="section-title" id="team-heading">Core Team</h2>
-        </div>
-        <span class="period-chip mono-num">BUILT WITH PRECISION</span>
-      </div>
-
-      <div class="team-grid">
-        <!-- 1. Suvadeep -->
-        <article class="glass-card team-card" data-reveal>
-          <div class="team-card-top">
-            <span class="team-index mono-num">01 // CORE</span>
-            <span class="team-badge mono-num">CORE CONTRIBUTOR</span>
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <h2 id="metrics-title" class="section-title">
+            <span class="w-med">Live telemetry.</span>
+            <span class="w-light">Every rupee accounted for.</span>
+          </h2>
+          <div class="section-head-actions">
+            <span class="mono-pill" id="active-month-badge">2026-12</span>
+            <button class="btn-secondary export-csv-trigger" type="button">Export CSV</button>
           </div>
-          <div class="team-avatar" aria-hidden="true">S</div>
-          <h3 class="team-name">Suvadeep</h3>
-          <p class="team-role">Co-Builder &amp; Core Contributor</p>
-          <p class="team-bio">Co-architect of Spendbook, refining transaction workflows, category filtering, and everyday ledger ergonomics.</p>
-        </article>
+        </div>
 
-        <!-- 2. Tushar — Project Creator Signature Glow Card -->
-        <article class="team-card team-card-creator" data-reveal style="--reveal-delay: 80ms">
-          <div class="creator-conic-border" aria-hidden="true"></div>
-          <div class="creator-ambient-glow" aria-hidden="true"></div>
-          <div class="creator-card-inner">
-            <div class="team-card-top">
-              <span class="team-index mono-num">02 // CREATOR</span>
-              <span class="creator-badge mono-num">
-                <span class="creator-badge-dot" aria-hidden="true"></span>
-                PROJECT CREATOR
+        <div class="proof-enclosure">
+          <div class="proof-grid" role="list" aria-label="Monthly financial metrics">
+            <article class="proof-cell" role="listitem" data-reveal data-reveal-delay="0" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
+              <div class="proof-cell-top">
+                <span class="proof-code">01 // BALANCE</span>
+                <svg class="proof-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <rect x="2.5" y="4.5" width="15" height="11" rx="2" stroke="currentColor" stroke-width="1.4"/>
+                  <path d="M13 10H15.5" stroke="#14f195" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <div class="proof-cell-bottom">
+                <p class="proof-value roll-number" id="remaining-total">₹0.00</p>
+                <p class="proof-label">Total Balance</p>
+                <p class="proof-sub" id="remaining-label">From monthly budget</p>
+              </div>
+            </article>
+
+            <article class="proof-cell" role="listitem" data-reveal data-reveal-delay="60" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
+              <div class="proof-cell-top">
+                <span class="proof-code">02 // OUTFLOW</span>
+                <svg class="proof-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M4 14.5L8.5 10L11.5 13L16 7.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M12.5 7.5H16V11" stroke="#9945ff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <div class="proof-cell-bottom">
+                <p class="proof-value roll-number" id="spent-total">₹0.00</p>
+                <p class="proof-label">Monthly Spend</p>
+                <p class="proof-sub" id="expense-count">0 expenses recorded</p>
+              </div>
+            </article>
+
+            <article class="proof-cell" role="listitem" data-reveal data-reveal-delay="120" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
+              <div class="proof-cell-top">
+                <span class="proof-code">03 // RETENTION</span>
+                <span class="state-chip" id="warning-state-chip">HEALTHY</span>
+              </div>
+              <div class="proof-cell-bottom">
+                <p class="proof-value roll-number" id="savings-rate">0.0%</p>
+                <p class="proof-label">Savings Rate</p>
+                <p class="proof-sub" id="budget-caption">Budget: ₹0.00</p>
+              </div>
+            </article>
+
+            <article class="proof-cell" role="listitem" data-reveal data-reveal-delay="180" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
+              <div class="proof-cell-top">
+                <span class="proof-code">04 // DOMINANT</span>
+                <svg class="proof-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.4"/>
+                  <path d="M10 3V10L15 13" stroke="#14f195" stroke-width="1.4" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <div class="proof-cell-bottom">
+                <p class="proof-value proof-value-cat" id="top-category-name">—</p>
+                <p class="proof-label">Top Category</p>
+                <p class="proof-sub" id="top-category-sub">No spend logged yet</p>
+              </div>
+            </article>
+          </div>
+
+          <div class="runway-strip">
+            <div class="runway-meta">
+              <span class="runway-label" id="progress-description">Budget utilization runway</span>
+              <span class="runway-readout">
+                <span id="budget-total-inline">BUDGET ₹0.00</span>
+                <span class="sep">·</span>
+                <strong id="progress-percent">0%</strong>
               </span>
             </div>
-            <div class="team-avatar team-avatar-creator" aria-hidden="true">T</div>
-            <h3 class="team-name team-name-creator">Tushar</h3>
-            <div class="creator-accent-line" aria-hidden="true"></div>
-            <p class="team-role team-role-creator">Project Creator &amp; Lead Architect</p>
-            <p class="team-bio">Creator of Spendbook, engineering the precision paise engine, dual-canvas telemetry suite, and luminous Local Vault interface.</p>
+            <div class="progress-track" role="progressbar" aria-label="Monthly budget utilization" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="progress-fill" class="progress-fill"></div>
+            </div>
           </div>
-        </article>
+        </div>
+      </div>
+    </section>
 
-        <!-- 3. Utsab -->
-        <article class="glass-card team-card" data-reveal style="--reveal-delay: 160ms">
-          <div class="team-card-top">
-            <span class="team-index mono-num">03 // CORE</span>
-            <span class="team-badge mono-num">CORE CONTRIBUTOR</span>
+    <!-- SECTION 3: INTERACTIVE EXPENSE TERMINAL PANEL -->
+    <section class="section-block terminal-section" id="terminal" aria-labelledby="terminal-title">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <h2 id="terminal-title" class="section-title">
+            <span class="w-med">Ledger stream.</span>
+            <span class="w-light">Log, filter, and audit in real time.</span>
+          </h2>
+          <div class="section-head-actions">
+            <button id="toggle-inline-form" class="btn-primary btn-primary-compact btn-magnetic" type="button" aria-expanded="false" data-magnetic>
+              <span class="cta-glow" aria-hidden="true"></span>
+              <span class="cta-ring" aria-hidden="true"></span>
+              <span>Add expense</span>
+              <span class="btn-circle" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                  <path d="M8 3.5V12.5M3.5 8H12.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                </svg>
+              </span>
+            </button>
           </div>
-          <div class="team-avatar" aria-hidden="true">U</div>
-          <h3 class="team-name">Utsab</h3>
-          <p class="team-role">Co-Builder &amp; Core Contributor</p>
-          <p class="team-bio">Co-architect of Spendbook, driving visual craft, analytics clarity, and cross-device performance across releases.</p>
-        </article>
+        </div>
+
+        <!-- Inline Dark-Mode Add / Edit Expense Panel -->
+        <div id="inline-form-panel" class="editorial-form-panel" hidden>
+          <div class="editorial-form-head">
+            <div>
+              <p class="mono-kicker" id="form-mode-kicker">ENTRY TERMINAL // NEW RECORD</p>
+              <h3 id="expense-form-heading">Record an expense</h3>
+            </div>
+            <button id="close-inline-form" class="icon-close" type="button" aria-label="Close expense form">✕</button>
+          </div>
+
+          <form id="expense-form" class="terminal-form" novalidate>
+            <p class="form-error" id="expense-form-error" role="alert" hidden></p>
+            <input id="expense-id" type="hidden">
+
+            <div class="form-grid">
+              <div class="field field-span-2">
+                <label for="expense-title">EXPENSE TITLE</label>
+                <input id="expense-title" type="text" maxlength="120" required placeholder="e.g. Specialty coffee &amp; sourdough">
+              </div>
+
+              <div class="field">
+                <label for="expense-amount">AMOUNT (INR ₹)</label>
+                <input id="expense-amount" type="number" min="0.01" max="100000000" step="0.01" required placeholder="0.00">
+              </div>
+
+              <div class="field">
+                <label for="expense-date">DATE</label>
+                <input id="expense-date" type="date" required>
+              </div>
+
+              <div class="field">
+                <label for="expense-category">CATEGORY</label>
+                <input id="expense-category" list="category-options" maxlength="60" required placeholder="Food &amp; drink">
+                <datalist id="category-options">
+                  <option value="Housing"></option>
+                  <option value="Food &amp; drink"></option>
+                  <option value="Transport"></option>
+                  <option value="Utilities"></option>
+                  <option value="Shopping"></option>
+                  <option value="Health"></option>
+                  <option value="Other"></option>
+                </datalist>
+              </div>
+
+              <div class="field field-span-3">
+                <label for="expense-notes">NOTES <span class="opt-tag">OPTIONAL</span></label>
+                <input id="expense-notes" type="text" maxlength="500" placeholder="Merchant, card used, or split details">
+              </div>
+            </div>
+
+            <div class="form-footer-bar">
+              <div class="quick-cats" aria-label="Quick category presets">
+                <button type="button" class="quick-cat-chip" data-cat="Food & drink">FOOD &amp; DRINK</button>
+                <button type="button" class="quick-cat-chip" data-cat="Housing">HOUSING</button>
+                <button type="button" class="quick-cat-chip" data-cat="Transport">TRANSPORT</button>
+                <button type="button" class="quick-cat-chip" data-cat="Utilities">UTILITIES</button>
+                <button type="button" class="quick-cat-chip" data-cat="Shopping">SHOPPING</button>
+                <button type="button" class="quick-cat-chip" data-cat="Health">HEALTH</button>
+              </div>
+              <div class="form-actions">
+                <button id="cancel-expense-btn" class="btn-secondary-sm" type="button">Cancel</button>
+                <button id="submit-expense-btn" class="btn-primary btn-primary-sm" type="submit">
+                  <span id="submit-expense-label">Save record</span>
+                  <span class="btn-circle btn-circle-sm" aria-hidden="true">→</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Terminal Toolbar (Search, Sort, Clear, Reset) -->
+        <div class="terminal-toolbar">
+          <label class="terminal-search">
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+            </svg>
+            <span class="sr-only">Search transactions</span>
+            <input id="expense-search" type="search" placeholder="Search title, category, or notes…" autocomplete="off">
+          </label>
+
+          <div class="terminal-toolbar-right">
+            <label class="terminal-sort">
+              <span>SORT</span>
+              <select id="expense-sort" aria-label="Sort expenses">
+                <option value="date-desc">Newest first</option>
+                <option value="amount-desc">Highest amount</option>
+                <option value="amount-asc">Lowest amount</option>
+                <option value="title-asc">A → Z</option>
+              </select>
+            </label>
+            <button id="clear-filters-btn" class="btn-ghost-mono" type="button" hidden>RESET FILTERS</button>
+            <button id="clear-month-btn" class="btn-ghost-mono btn-ghost-danger" type="button" hidden>CLEAR MONTH</button>
+            <button id="reset-demo-btn" class="btn-ghost-mono" type="button" hidden>RESTORE DEMO</button>
+          </div>
+        </div>
+
+        <!-- Ruled Terminal Panel: 220px Filter Rail + 64px Transaction Rows -->
+        <div class="terminal-panel">
+          <aside class="terminal-rail" aria-label="Category filters">
+            <div class="rail-top">
+              <div class="rail-header">
+                <span class="scan-dot" aria-hidden="true"></span>
+                <span class="rail-title">LEDGER // FILTER</span>
+              </div>
+              <div id="category-rail-list" class="rail-filters" role="tablist" aria-label="Filter transactions by category"></div>
+            </div>
+            <div class="rail-footer">
+              <div class="rail-stat">
+                <span class="rail-stat-label">VISIBLE TOTAL</span>
+                <strong id="filtered-subtotal" class="rail-stat-value roll-number">₹0.00</strong>
+              </div>
+              <div class="rail-stat">
+                <span class="rail-stat-label">ENGINE</span>
+                <span id="storage-engine-badge" class="rail-engine">INITIALIZING</span>
+              </div>
+            </div>
+          </aside>
+
+          <div class="terminal-stream" aria-live="polite">
+            <div class="terminal-stream-head" aria-hidden="true">
+              <span class="col-idx">IDX</span>
+              <span class="col-desc">TRANSACTION / TIMESTAMP</span>
+              <span class="col-amt">AMOUNT</span>
+              <span class="col-cat">CATEGORY</span>
+              <span class="col-act">OPS</span>
+            </div>
+            <div id="expense-list" class="expense-rows"></div>
+          </div>
+        </div>
+
+        <!-- Side-by-Side Analytics Grid: Left Main Combo Graph (1.7fr) | Right Live Frequency Level & Stickman (1fr) -->
+        <div class="velocity-analytics-grid">
+          <!-- Left Panel: Motion Prompt #230 Canvas 2D Live Combo Chart (Bars + Cumulative Trend) -->
+          <div class="combo-telemetry-panel" id="spend-velocity" data-reveal aria-labelledby="combo-chart-title">
+            <div class="combo-panel-head">
+              <div class="combo-head-copy">
+                <p class="mono-kicker combo-kicker">
+                  <span class="scan-dot" aria-hidden="true"></span>
+                  TELEMETRY // LIVE SPEND VELOCITY
+                </p>
+                <h3 id="combo-chart-title" class="combo-title">Expense bars &amp; cumulative trend</h3>
+              </div>
+
+              <div class="combo-head-controls">
+                <div class="combo-mode-group" role="tablist" aria-label="Combo chart grouping">
+                  <button id="combo-mode-recent" class="combo-mode-btn active" type="button" role="tab" aria-selected="true" data-combo-mode="recent">RECENT FLOW</button>
+                  <button id="combo-mode-category" class="combo-mode-btn" type="button" role="tab" aria-selected="false" data-combo-mode="category">BY CATEGORY</button>
+                </div>
+                <button id="combo-replay-btn" class="btn-ghost-mono combo-replay-btn" type="button" title="Replay 2.5s combo chart animation">↻ REPLAY</button>
+              </div>
+            </div>
+
+            <div class="combo-legend-strip">
+              <div class="combo-legend-items">
+                <span class="combo-legend-item">
+                  <span class="combo-swatch combo-swatch-bar" aria-hidden="true"></span>
+                  <span>EXPENSE BARS (₹)</span>
+                </span>
+                <span class="combo-legend-item">
+                  <span class="combo-swatch combo-swatch-line" aria-hidden="true"></span>
+                  <span>CUMULATIVE TREND</span>
+                </span>
+              </div>
+              <p id="combo-hover-readout" class="combo-readout" aria-live="polite">HOVER OR TAP ANY BAR TO INSPECT</p>
+            </div>
+
+            <div class="combo-canvas-stage" id="combo-canvas-stage">
+              <canvas id="expense-combo-canvas" class="combo-canvas" role="img" aria-label="Animated bar and cumulative spending trend chart reflecting active expenses"></canvas>
+              <div id="combo-empty-overlay" class="combo-empty-overlay" hidden>
+                <p class="mono-kicker">NO DATA IN VIEW</p>
+                <strong>Record an expense to ignite live bars &amp; trend</strong>
+                <span>Adding, editing, or deleting entries above automatically replays the spend velocity graph.</span>
+              </div>
+            </div>
+
+            <div class="combo-footer-bar">
+              <div class="combo-stat">
+                <span class="combo-stat-label">PEAK BAR</span>
+                <strong id="combo-peak-value" class="combo-stat-value">₹0.00</strong>
+              </div>
+              <div class="combo-stat">
+                <span class="combo-stat-label">CUMULATIVE SPEND</span>
+                <strong id="combo-total-value" class="combo-stat-value combo-stat-mint">₹0.00</strong>
+              </div>
+              <div class="combo-stat">
+                <span class="combo-stat-label">ACTIVE SLOTS</span>
+                <strong id="combo-slots-value" class="combo-stat-value">00</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Panel: Live Frequency Level Graph + Exact 8-Emotion Stickman -->
+          <article class="frequency-panel" id="behavioral-frequency" data-reveal data-reveal-delay="80" aria-labelledby="frequency-panel-title">
+            <header class="frequency-panel-head">
+              <div>
+                <p class="mono-kicker combo-kicker">
+                  <span class="scan-dot" aria-hidden="true"></span>
+                  PULSE // BEHAVIORAL FREQUENCY
+                </p>
+                <h3 id="frequency-panel-title" class="frequency-title">Live Frequency &amp; State</h3>
+              </div>
+              <span id="emotion-status-pill" class="emotion-status-pill">
+                <span id="emotion-dot" class="emotion-dot" aria-hidden="true"></span>
+                <span id="emotion-status-text">STATE: HAPPINESS</span>
+              </span>
+            </header>
+
+            <div class="frequency-canvas-stage" id="frequency-canvas-stage">
+              <canvas id="waveform-stickman-canvas" class="frequency-canvas" role="img" aria-label="Live spending frequency level meter and reactive emotion stickman"></canvas>
+              <div class="frequency-canvas-badges" aria-hidden="true">
+                <span id="wave-hz-label" class="frequency-hz-badge">1.4 Hz · STEADY</span>
+                <span id="freq-level-badge" class="frequency-level-badge">LVL 0%</span>
+              </div>
+            </div>
+
+            <div class="frequency-cues">
+              <p id="emotion-insight" class="frequency-insight">Rewards good habits and steady budget rhythm.</p>
+              <p id="emotion-body-cue" class="frequency-cue-line">BODY CUE: Duchenne smile, relaxed forehead, open chest.</p>
+              <p id="emotion-gesture-cue" class="frequency-cue-line">GESTURE: Open palms facing up, light nodding, relaxed hands.</p>
+            </div>
+
+            <footer class="frequency-pills" aria-label="Emotion preview filters">
+              <button type="button" data-emotion="auto" aria-pressed="true" class="emotion-pill active">Auto</button>
+              <button type="button" data-emotion="happy" aria-pressed="false" class="emotion-pill">Happy</button>
+              <button type="button" data-emotion="surprise" aria-pressed="false" class="emotion-pill">Surprise</button>
+              <button type="button" data-emotion="anxiety" aria-pressed="false" class="emotion-pill">Anxiety</button>
+              <button type="button" data-emotion="anger" aria-pressed="false" class="emotion-pill">Anger</button>
+              <button type="button" data-emotion="fear" aria-pressed="false" class="emotion-pill">Fear</button>
+              <button type="button" data-emotion="disgust" aria-pressed="false" class="emotion-pill">Disgust</button>
+              <button type="button" data-emotion="guilt" aria-pressed="false" class="emotion-pill">Guilt</button>
+              <button type="button" data-emotion="sad" aria-pressed="false" class="emotion-pill">Sad</button>
+            </footer>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: EDITORIAL CATEGORY BREAKDOWN -->
+    <section class="section-block breakdown-section" id="breakdown" aria-labelledby="breakdown-title">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <h2 id="breakdown-title" class="section-title">
+            <span class="w-med">Capital allocation.</span>
+            <span class="w-light">Where your month actually goes.</span>
+          </h2>
+          <div class="section-head-actions">
+            <button class="btn-secondary open-budget-trigger" type="button">Edit budget</button>
+          </div>
+        </div>
+
+        <div class="editorial-feature" data-reveal>
+          <div class="editorial-visual">
+            <div class="donut-stage">
+              <div id="donut" class="donut-ring" role="img" aria-label="Category spending distribution chart">
+                <div class="donut-core">
+                  <span class="donut-kicker">TOTAL SPENT</span>
+                  <strong id="donut-total" class="roll-number">₹0.00</strong>
+                </div>
+              </div>
+              <div id="category-bars" class="category-bars"></div>
+            </div>
+          </div>
+
+          <aside class="editorial-side">
+            <div class="editorial-side-top">
+              <p class="mono-kicker">EFFICIENCY // TELEMETRY</p>
+              <h3 class="editorial-heading">Monthly spend distribution &amp; burn pace.</h3>
+              <button class="btn-secondary btn-secondary-sm export-csv-trigger" type="button">Download CSV report</button>
+            </div>
+
+            <div class="editorial-side-bottom">
+              <dl class="editorial-stats">
+                <div class="editorial-stat-row">
+                  <dt>AVERAGE ENTRY</dt>
+                  <dd id="avg-expense">₹0.00</dd>
+                </div>
+                <div class="editorial-stat-row">
+                  <dt>HIGHEST ENTRY</dt>
+                  <dd id="max-expense">₹0.00</dd>
+                </div>
+                <div class="editorial-stat-row">
+                  <dt>DAILY SAFE RUNWAY</dt>
+                  <dd id="daily-runway">₹0.00</dd>
+                </div>
+              </dl>
+              <p class="editorial-note">Click any category in the breakdown or left rail to isolate transactions instantly.</p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: TRANSLUCENT ACTION TILES OVER VIOLET/MINT GLOW -->
+    <section class="section-block tools-section" id="tools" aria-labelledby="tools-title">
+      <div class="container">
+        <div class="tools-stage">
+          <div class="tools-glow" data-depth="0.1" aria-hidden="true">
+            <span class="tools-orb tools-orb-violet"></span>
+            <span class="tools-orb tools-orb-mint"></span>
+            <div class="tools-wireframe"></div>
+          </div>
+
+          <div class="tools-header" data-reveal>
+            <h2 id="tools-title" class="section-title">
+              <span class="w-med">Precision tools.</span>
+              <span class="w-light">Built for daily financial clarity.</span>
+            </h2>
+            <p class="tools-support">
+              Configure your monthly runway, inspect category weights, or export clean CSV ledgers with one click.
+            </p>
+          </div>
+
+          <div class="action-grid">
+            <button class="action-tile open-budget-trigger" type="button" data-reveal data-reveal-delay="0" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
+              <span class="action-tile-icon" aria-hidden="true">
+                <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+                  <rect x="6" y="8" width="28" height="24" rx="4" stroke="#ffffff" stroke-width="1.6"/>
+                  <path d="M6 15H34" stroke="#ffffff" stroke-width="1.6"/>
+                  <path d="M12 22H20M12 26H17" stroke="#14f195" stroke-width="1.8" stroke-linecap="round"/>
+                  <circle cx="27" cy="24" r="3" stroke="#ffffff" stroke-width="1.6"/>
+                </svg>
+              </span>
+              <span class="action-tile-copy">
+                <strong>Budget Planner</strong>
+                <span>Set monthly spending limits, test target caps, and track safe daily rupee runway.</span>
+              </span>
+              <span class="action-tile-meta">OPEN PLANNER ↗</span>
+            </button>
+
+            <a class="action-tile" href="#breakdown" data-reveal data-reveal-delay="75" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
+              <span class="action-tile-icon" aria-hidden="true">
+                <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+                  <circle cx="20" cy="20" r="13" stroke="#ffffff" stroke-width="1.6"/>
+                  <path d="M20 7V20L30 26" stroke="#9945ff" stroke-width="1.8" stroke-linecap="round"/>
+                  <path d="M20 20L11 28" stroke="#14f195" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="action-tile-copy">
+                <strong>Category Breakdown</strong>
+                <span>Inspect spend share by category and isolate high-velocity cost centers immediately.</span>
+              </span>
+              <span class="action-tile-meta">INSPECT WEIGHTS ↓</span>
+            </a>
+
+            <button class="action-tile export-csv-trigger" type="button" data-reveal data-reveal-delay="150" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
+              <span class="action-tile-icon" aria-hidden="true">
+                <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+                  <path d="M20 7V24M20 24L13.5 17.5M20 24L26.5 17.5" stroke="#14f195" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M8 26V30C8 31.6569 9.34315 33 11 33H29C30.6569 33 32 31.6569 32 30V26" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="action-tile-copy">
+                <strong>CSV Export</strong>
+                <span>Download RFC-4180 compliant spreadsheets of your active month or filtered records.</span>
+              </span>
+              <span class="action-tile-meta">EXPORT LEDGER ↓</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: BUILT BY / CORE TEAM -->
+    <section class="section-block team-section" id="team" aria-labelledby="team-title">
+      <div class="team-glow" data-depth="0.14" aria-hidden="true">
+        <span class="team-orb team-orb-violet"></span>
+        <span class="team-orb team-orb-mint"></span>
+      </div>
+
+      <div class="container">
+        <div class="section-head team-head" data-reveal>
+          <div>
+            <p class="mono-kicker team-kicker"><span class="scan-dot" aria-hidden="true"></span>BUILT BY // CORE TEAM</p>
+            <h2 id="team-title" class="section-title">
+              <span class="w-med">Three builders.</span>
+              <span class="w-light">One relentless ledger.</span>
+            </h2>
+          </div>
+          <p class="team-support">Spendbook is designed, engineered, and shipped by a three-person core team building faster, more honest money tools.</p>
+        </div>
+
+        <div class="team-grid">
+          <div class="team-card-wrap" data-reveal data-reveal-delay="0">
+            <article class="team-card" data-tilt data-shimmer>
+              <span class="team-card-glow" aria-hidden="true"></span>
+              <span class="shimmer-ring" aria-hidden="true"></span>
+              <div class="team-card-top">
+                <span class="team-index">01 // CORE</span>
+                <span class="team-status"><span class="status-pulse" aria-hidden="true"></span>SHIPPING</span>
+              </div>
+              <div class="team-avatar" aria-hidden="true">
+                <span class="team-avatar-ring"></span>
+                <span class="team-avatar-core">S</span>
+              </div>
+              <h3 class="team-name">Suvadeep</h3>
+              <span class="team-badge">CORE BUILDER</span>
+              <p class="team-bio">Co-creator of Spendbook, shaping how every rupee gets logged, filtered, and understood.</p>
+              <div class="team-meta"><span>SPENDBOOK // 2026</span><span aria-hidden="true">→</span></div>
+            </article>
+          </div>
+
+          <div class="team-card-wrap team-card-wrap-creator" data-reveal data-reveal-delay="100">
+            <span class="creator-halo" aria-hidden="true"></span>
+            <article class="team-card team-card-creator" data-tilt data-shimmer>
+              <div class="team-card-surface">
+                <span class="team-card-glow" aria-hidden="true"></span>
+                <div class="team-card-top">
+                  <span class="team-index">02 // CREATOR</span>
+                  <span class="creator-badge">
+                    <span class="status-pulse" aria-hidden="true"></span>
+                    PROJECT CREATOR
+                  </span>
+                </div>
+                <div class="team-avatar team-avatar-creator" aria-hidden="true">
+                  <span class="team-avatar-ring"></span>
+                  <span class="team-avatar-core">T</span>
+                </div>
+                <div class="creator-identity">
+                  <h3 class="team-name">Tushar</h3>
+                  <p class="creator-role">Founder &amp; Lead Architect</p>
+                  <span class="creator-signature-line" aria-hidden="true"></span>
+                </div>
+                <p class="team-bio">Creator of Spendbook, architecting the precision paise engine, luminous interface, and real-time budget telemetry.</p>
+                <div class="team-meta creator-meta"><span>SPENDBOOK // CREATOR</span><span aria-hidden="true">✦</span></div>
+              </div>
+            </article>
+          </div>
+
+          <div class="team-card-wrap" data-reveal data-reveal-delay="200">
+            <article class="team-card" data-tilt data-shimmer>
+              <span class="team-card-glow" aria-hidden="true"></span>
+              <span class="shimmer-ring" aria-hidden="true"></span>
+              <div class="team-card-top">
+                <span class="team-index">03 // CORE</span>
+                <span class="team-status"><span class="status-pulse" aria-hidden="true"></span>SHIPPING</span>
+              </div>
+              <div class="team-avatar" aria-hidden="true">
+                <span class="team-avatar-ring"></span>
+                <span class="team-avatar-core">U</span>
+              </div>
+              <h3 class="team-name">Utsab</h3>
+              <span class="team-badge">CORE BUILDER</span>
+              <p class="team-bio">Co-creator of Spendbook, pushing every release toward sharper insight and smoother flow.</p>
+              <div class="team-meta"><span>SPENDBOOK // 2026</span><span aria-hidden="true">→</span></div>
+            </article>
+          </div>
+        </div>
       </div>
     </section>
   </main>
 
-  <!-- Minimal Institutional Footer + Honest GitHub Pages Local Vault Notice -->
+  <!-- SECTION 6: MONUMENTAL CONTOUR FOOTER -->
   <footer class="site-footer">
-    <div class="footer-inner">
-      <div class="notice-banner" role="note">
-        <span class="notice-dot" aria-hidden="true"></span>
-        <span>
-          <strong>Self-Contained Local Vault on GitHub Pages:</strong>
-          The live Flask backend server is not running on this static showcase—all budgets and ₹ expenses remain private in your browser's localStorage.
-        </span>
+    <div class="footer-container">
+      <div class="footer-grid">
+        <div class="footer-col footer-col-brand">
+          <a class="brand" href="#top">
+            <span class="brand-glyph" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <path d="M4 16.5L7.6 13H20L16.4 16.5H4Z" fill="#14f195"/>
+                <path d="M4 11.75L7.6 8.25H20L16.4 11.75H4Z" fill="#ffffff" fill-opacity="0.92"/>
+                <path d="M4 7L7.6 3.5H20L16.4 7H4Z" fill="#9945ff"/>
+              </svg>
+            </span>
+            <span class="brand-name">Spendbook</span>
+          </a>
+          <p class="footer-tagline">Luminous dark-mode expense ledger with integer paise precision.</p>
+        </div>
+
+        <div class="footer-col">
+          <h3 class="footer-label">WORKSPACE</h3>
+          <a href="#metrics">Live Telemetry</a>
+          <a href="#terminal">Ledger Terminal</a>
+          <a href="#breakdown">Category Allocation</a>
+          <a href="#tools">Control Tools</a>
+          <a href="#team">Core Team</a>
+        </div>
+
+        <div class="footer-col">
+          <h3 class="footer-label">ACTIONS</h3>
+          <button type="button" class="footer-link-btn open-expense-trigger">Record Expense</button>
+          <button type="button" class="footer-link-btn open-budget-trigger">Budget Planner</button>
+          <button type="button" class="footer-link-btn export-csv-trigger">Export CSV</button>
+        </div>
+
+        <div class="footer-col">
+          <h3 class="footer-label">ARCHITECTURE</h3>
+          <a href="https://github.com/tusharkantimahato7/Personal-Expense-Calculator" target="_blank" rel="noopener noreferrer">GitHub Repository ↗</a>
+          <a href="https://github.com/tusharkantimahato7/Personal-Expense-Calculator#readme" target="_blank" rel="noopener noreferrer">Flask + SQLite Setup ↗</a>
+          <a href="https://github.com/tusharkantimahato7/Personal-Expense-Calculator/blob/main/DEPLOYMENT.md" target="_blank" rel="noopener noreferrer">Deployment Guide ↗</a>
+        </div>
+
+        <div class="footer-col footer-col-wide">
+          <h3 class="footer-label">RUNTIME &amp; PRIVACY</h3>
+          <p class="footer-note-text">
+            Spendbook syncs with Flask and SQLite when served by the Flask app. On GitHub Pages, the Flask backend is not running, so this static showcase persists seamlessly to browser <code>localStorage</code> with zero external tracking.
+          </p>
+          <p class="notice-banner">
+            STATIC SHOWCASE // On GitHub Pages the backend server is not running — transactions save privately in your browser storage.
+          </p>
+        </div>
       </div>
-      <div class="footer-meta">
-        <span class="mono-num">SPENDBOOK // EXPENSE LEDGER · INR (₹)</span>
-        <span class="mono-num">ZERO TRACKERS · 60FPS HARDWARE ACCELERATED</span>
+
+      <div class="footer-legal">
+        <span>© 2026 Spendbook Expense Ledger</span>
+        <span class="footer-mono-meta">INR PAISE PRECISION · LOCALSTORAGE + FLASK API</span>
       </div>
+    </div>
+
+    <!-- Oversized Bottom-Clipped SVG Contour Word Sculpture -->
+    <div class="contour-sculpture" aria-hidden="true">
+      <div class="contour-fade"></div>
+      <svg class="contour-svg" viewBox="0 0 1600 320" preserveAspectRatio="xMidYMin slice" fill="none">
+        <g class="contour-group" font-family="Inter, Helvetica, Arial, sans-serif" font-weight="700" letter-spacing="-0.02em" text-anchor="middle">
+          <g transform="translate(-55, -33)" stroke="rgba(153, 69, 255, 0.12)" stroke-width="1.2">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
+          </g>
+          <g transform="translate(-45, -27)" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
+          </g>
+          <g transform="translate(-35, -21)" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
+          </g>
+          <g transform="translate(-25, -15)" stroke="rgba(20, 241, 149, 0.10)" stroke-width="1.1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
+          </g>
+          <g transform="translate(-15, -9)" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
+          </g>
+          <g transform="translate(-5, -3)" stroke="rgba(255, 255, 255, 0.09)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
+          </g>
+          <g transform="translate(5, 3)" stroke="rgba(153, 69, 255, 0.12)" stroke-width="1.15">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
+          </g>
+          <g transform="translate(15, 9)" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
+          </g>
+          <g transform="translate(25, 15)" stroke="rgba(255, 255, 255, 0.09)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
+          </g>
+          <g transform="translate(35, 21)" stroke="rgba(20, 241, 149, 0.12)" stroke-width="1.15">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
+          </g>
+          <g transform="translate(45, 27)" stroke="rgba(255, 255, 255, 0.10)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
+          </g>
+          <g transform="translate(55, 33)" stroke="rgba(255, 255, 255, 0.12)" stroke-width="1.2">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
+          </g>
+        </g>
+      </svg>
     </div>
   </footer>
 
-  <!-- H. Quick-Entry Expense Modal -->
-  <div class="modal-backdrop" id="expense-modal" role="dialog" aria-modal="true" aria-labelledby="expense-modal-title" hidden>
-    <div class="modal-panel">
-      <header class="modal-header">
+  <!-- BUDGET PLANNER MODAL -->
+  <dialog id="budget-dialog" class="luminous-dialog" aria-labelledby="budget-dialog-title">
+    <form id="budget-form" class="dialog-panel" novalidate>
+      <div class="dialog-head">
         <div>
-          <p class="card-kicker" id="expense-modal-kicker">NEW ENTRY // LOCAL VAULT</p>
-          <h2 class="modal-title" id="expense-modal-title">Record Expense</h2>
+          <p class="mono-kicker">BUDGET PLANNER // MONTHLY TARGET</p>
+          <h2 id="budget-dialog-title">Set monthly budget</h2>
         </div>
-        <button type="button" class="modal-close" data-close-modal="expense-modal" aria-label="Close modal">✕</button>
-      </header>
+        <button class="icon-close close-dialog" type="button" aria-label="Close budget planner">✕</button>
+      </div>
+      <p class="dialog-desc">Define your total rupee allocation for the selected month. Metrics and daily runway update immediately.</p>
+      <p class="form-error" id="budget-form-error" role="alert" hidden></p>
 
-      <form id="expense-form" class="modal-form" novalidate>
-        <input type="hidden" id="expense-id-input" value="" />
+      <div class="field">
+        <label for="budget-input">MONTHLY BUDGET (INR ₹)</label>
+        <input id="budget-input" type="number" min="0" max="100000000" step="0.01" required placeholder="50000.00">
+      </div>
 
-        <div class="field-group">
-          <label for="expense-title-input" class="field-label">Description / Merchant</label>
-          <input
-            type="text"
-            id="expense-title-input"
-            class="field-input"
-            placeholder="e.g., Fiber Broadband, Specialty Coffee, Metro Pass"
-            maxlength="120"
-            required
-          />
-        </div>
+      <div class="preset-row" aria-label="Quick budget presets">
+        <button type="button" class="quick-cat-chip budget-preset" data-amount="25000">₹25,000</button>
+        <button type="button" class="quick-cat-chip budget-preset" data-amount="50000">₹50,000</button>
+        <button type="button" class="quick-cat-chip budget-preset" data-amount="75000">₹75,000</button>
+        <button type="button" class="quick-cat-chip budget-preset" data-amount="100000">₹1,00,000</button>
+      </div>
 
-        <div class="field-row-2">
-          <div class="field-group">
-            <label for="expense-amount-input" class="field-label">Amount (₹)</label>
-            <div class="amount-input-wrap">
-              <span class="amount-prefix mono-num">₹</span>
-              <input
-                type="number"
-                id="expense-amount-input"
-                class="field-input mono-num"
-                placeholder="0.00"
-                min="0.01"
-                max="100000000"
-                step="0.01"
-                inputmode="decimal"
-                required
-              />
-            </div>
-          </div>
+      <div class="dialog-actions">
+        <button class="btn-secondary-sm close-dialog" type="button">Cancel</button>
+        <button class="btn-primary btn-primary-sm" type="submit">
+          <span>Save budget</span>
+          <span class="btn-circle btn-circle-sm" aria-hidden="true">→</span>
+        </button>
+      </div>
+    </form>
+  </dialog>
 
-          <div class="field-group">
-            <label for="expense-date-input" class="field-label">Date</label>
-            <input type="date" id="expense-date-input" class="field-input mono-num" required />
-          </div>
-        </div>
-
-        <div class="field-group">
-          <span class="field-label">Category</span>
-          <div class="modal-cat-pills" id="modal-cat-pills" role="radiogroup" aria-label="Expense category">
-            <button type="button" class="modal-cat-pill is-selected" data-cat="Food" aria-checked="true" role="radio">Food</button>
-            <button type="button" class="modal-cat-pill" data-cat="Bills" aria-checked="false" role="radio">Bills</button>
-            <button type="button" class="modal-cat-pill" data-cat="Travel" aria-checked="false" role="radio">Travel</button>
-            <button type="button" class="modal-cat-pill" data-cat="Tech" aria-checked="false" role="radio">Tech</button>
-            <button type="button" class="modal-cat-pill" data-cat="Other" aria-checked="false" role="radio">Other</button>
-          </div>
-          <input type="hidden" id="expense-category-input" value="Food" />
-        </div>
-
-        <div class="field-group">
-          <label for="expense-notes-input" class="field-label">Notes <span class="field-opt">(optional)</span></label>
-          <input type="text" id="expense-notes-input" class="field-input" placeholder="Reference, split info, or tag" maxlength="180" />
-        </div>
-
-        <p class="form-error" id="expense-form-error" role="alert" hidden></p>
-
-        <footer class="modal-actions">
-          <button type="button" class="btn-glass-pill" data-close-modal="expense-modal">Cancel</button>
-          <button type="submit" class="btn-primary-pill" id="expense-submit-btn">Save to Local Vault</button>
-        </footer>
-      </form>
-    </div>
-  </div>
-
-  <!-- Set Monthly Budget Modal -->
-  <div class="modal-backdrop" id="budget-modal" role="dialog" aria-modal="true" aria-labelledby="budget-modal-title" hidden>
-    <div class="modal-panel modal-panel-sm">
-      <header class="modal-header">
-        <div>
-          <p class="card-kicker">RUNWAY CAP // INR</p>
-          <h2 class="modal-title" id="budget-modal-title">Set Monthly Budget</h2>
-        </div>
-        <button type="button" class="modal-close" data-close-modal="budget-modal" aria-label="Close modal">✕</button>
-      </header>
-
-      <form id="budget-form" class="modal-form" novalidate>
-        <div class="field-group">
-          <label for="budget-amount-input" class="field-label">Monthly Limit (₹) for <span id="budget-month-label" class="mono-num">December 2026</span></label>
-          <div class="amount-input-wrap">
-            <span class="amount-prefix mono-num">₹</span>
-            <input
-              type="number"
-              id="budget-amount-input"
-              class="field-input mono-num"
-              min="100"
-              max="100000000"
-              step="100"
-              inputmode="decimal"
-              required
-            />
-          </div>
-        </div>
-
-        <div class="budget-presets" aria-label="Quick budget presets">
-          <button type="button" class="budget-chip mono-num" data-budget-preset="30000">₹30,000</button>
-          <button type="button" class="budget-chip mono-num" data-budget-preset="50000">₹50,000</button>
-          <button type="button" class="budget-chip mono-num" data-budget-preset="75000">₹75,000</button>
-          <button type="button" class="budget-chip mono-num" data-budget-preset="100000">₹1,00,000</button>
-        </div>
-
-        <p class="form-error" id="budget-form-error" role="alert" hidden></p>
-
-        <footer class="modal-actions">
-          <button type="button" class="btn-glass-pill" data-close-modal="budget-modal">Cancel</button>
-          <button type="submit" class="btn-primary-pill">Update Budget Cap</button>
-        </footer>
-      </form>
-    </div>
-  </div>
-
-  <!-- Blurred Glass Toast Container -->
-  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
-
-  <script src="./app.js" defer></script>
+  <div id="announcement" class="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

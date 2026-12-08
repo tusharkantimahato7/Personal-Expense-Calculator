@@ -1,100 +1,88 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-const lerp = (a, b, x) => a + (b - a) * x;
 
 const EMOTIONS = {
   happy: {
     label: 'HAPPINESS',
-    color: '#10B981',
-    secondary: '#10B981',
+    color: '#14f195',
+    secondary: '#14f195',
     hz: '1.4 Hz · STEADY',
     insight: 'Rewards good habits and steady budget rhythm.',
     bodyCue: 'BODY CUE: Duchenne smile, relaxed forehead, open chest.',
     gestureCue: 'GESTURE: Open palms facing up, light nodding, relaxed hands.',
-    freq: 1.4, amp: 13, jitter: 0.0, jagged: false, speed: 2.2,
+    freq: 1.4, amp: 14, jitter: 0.0, jagged: false, speed: 2.2,
   },
   surprise: {
     label: 'SURPRISE',
-    color: '#10B981',
-    secondary: '#C4B5FD',
+    color: '#14f195',
+    secondary: '#dfcdf5',
     hz: '3.2 Hz · SPIKE BLIP',
     insight: 'Grabs attention when an unexpected expense hits.',
     bodyCue: 'BODY CUE: High curved brows, wide eyes, un-tensed jaw.',
     gestureCue: 'GESTURE: Hands to cheeks, palms flashing outward, step back.',
-    freq: 2.8, amp: 22, jitter: 0.15, jagged: false, speed: 3.6,
+    freq: 2.8, amp: 24, jitter: 0.15, jagged: false, speed: 3.6,
   },
   anxiety: {
     label: 'ANXIETY',
-    color: '#F59E0B',
-    secondary: '#8B5CF6',
+    color: '#dfcdf5',
+    secondary: '#9945ff',
     hz: '5.6 Hz · JITTER',
     insight: 'Pushes you to plan ahead and stay cautious.',
     bodyCue: 'BODY CUE: Rapid blinking, tight lips, shallow chest breath.',
     gestureCue: 'GESTURE: Rubbing neck, wringing hands, tapping feet.',
-    freq: 5.2, amp: 15, jitter: 0.45, jagged: false, speed: 5.4,
+    freq: 5.2, amp: 16, jitter: 0.45, jagged: false, speed: 5.4,
   },
   anger: {
     label: 'ANGER',
-    color: '#8B5CF6',
-    secondary: '#EF4444',
+    color: '#9945ff',
+    secondary: '#ff4d6d',
     hz: '6.8 Hz · OVERSPEND',
     insight: 'Burst of energy to set strict spending boundaries.',
     bodyCue: 'BODY CUE: Brows pulled down, hard stare, tense jaw.',
     gestureCue: 'GESTURE: Pointing fingers, hands on hips, sharp gestures.',
-    freq: 4.5, amp: 24, jitter: 0.3, jagged: true, speed: 6.2,
+    freq: 4.5, amp: 28, jitter: 0.3, jagged: true, speed: 6.2,
   },
   fear: {
     label: 'FEAR',
-    color: '#EF4444',
-    secondary: '#EF4444',
+    color: '#ff4d6d',
+    secondary: '#ff4d6d',
     hz: '8.4 Hz · CRITICAL',
     insight: 'High alert to freeze non-essential spending.',
     bodyCue: 'BODY CUE: Raised brows, lifted eyelids, horizontal lips.',
     gestureCue: 'GESTURE: Hands raised defensively at chest, stepping back.',
-    freq: 7.4, amp: 20, jitter: 0.85, jagged: true, speed: 7.8,
+    freq: 7.4, amp: 22, jitter: 0.85, jagged: true, speed: 7.8,
   },
   disgust: {
     label: 'DISGUST',
-    color: '#A78BFA',
-    secondary: '#10B981',
+    color: '#b892ff',
+    secondary: '#14f195',
     hz: '2.9 Hz · RECOIL',
     insight: 'Pulls you away from wasteful impulse habits.',
     bodyCue: 'BODY CUE: Wrinkled nose, lifted cheeks, curled upper lip.',
     gestureCue: 'GESTURE: Waving hand in dismissal, angling torso away.',
-    freq: 2.9, amp: 17, jitter: 0.4, jagged: false, speed: 3.0,
+    freq: 2.9, amp: 19, jitter: 0.4, jagged: false, speed: 3.0,
   },
   guilt: {
     label: 'GUILT & SHAME',
-    color: '#9CA3AF',
-    secondary: '#8B5CF6',
+    color: '#8f7ab8',
+    secondary: '#dfcdf5',
     hz: '1.1 Hz · DROOP',
     insight: 'Nudges you to reset and adjust habits.',
     bodyCue: 'BODY CUE: Downward gaze, tucked posture, tense neck.',
     gestureCue: 'GESTURE: Hand behind neck, self-soothing arm cross.',
-    freq: 1.1, amp: 9, jitter: 0.05, jagged: false, speed: 1.4,
+    freq: 1.1, amp: 10, jitter: 0.05, jagged: false, speed: 1.4,
   },
   sad: {
     label: 'SADNESS',
-    color: '#64748B',
-    secondary: '#8B5CF6',
+    color: '#6b5b8c',
+    secondary: '#4c4355',
     hz: '0.6 Hz · LOW DRAIN',
     insight: 'Slows you down to review and recover.',
     bodyCue: 'BODY CUE: Drooping eyelids, inner brows up, slumped torso.',
     gestureCue: 'GESTURE: Touching face, hugging oneself, slow heavy hands.',
     freq: 0.7, amp: 6, jitter: 0.02, jagged: false, speed: 0.9,
   },
-};
-
-const LIGHT_EMOTION_COLORS = {
-  happy: { color: '#059669', secondary: '#059669' },
-  surprise: { color: '#059669', secondary: '#7C3AED' },
-  anxiety: { color: '#D97706', secondary: '#7C3AED' },
-  anger: { color: '#7C3AED', secondary: '#DC2626' },
-  fear: { color: '#DC2626', secondary: '#B91C1C' },
-  disgust: { color: '#7C3AED', secondary: '#059669' },
-  guilt: { color: '#475569', secondary: '#7C3AED' },
-  sad: { color: '#475569', secondary: '#64748B' },
 };
 
 const EMOTION_PILLS = [
@@ -128,21 +116,45 @@ function rr(k, x, y, w, h, r) {
   k.closePath();
 }
 
-function computeStickmanTargetPose(cx, baseY, emoKey, t) {
+// Exact user-provided 8-emotion stickman animation logic
+function drawStickman(ctx, cx, baseY, emoKey, t, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 10;
+
+  // Subtle pose offsets per emotion
   let bounceY = 0;
   let leanX = 0;
   let headTilt = 0;
   let shakeX = 0;
   let seated = false;
 
-  if (emoKey === 'happy') bounceY = -Math.abs(Math.sin(t * 4.2)) * 8;
-  else if (emoKey === 'surprise') { leanX = -6; bounceY = -4; }
-  else if (emoKey === 'anxiety') shakeX = Math.sin(t * 14) * 1.6;
-  else if (emoKey === 'anger') { bounceY = Math.sin(t * 9) * 1.5; leanX = 3; }
-  else if (emoKey === 'fear') { shakeX = Math.sin(t * 28) * 2.8; bounceY = Math.abs(Math.sin(t * 18)) * 2; }
-  else if (emoKey === 'disgust') leanX = -8;
-  else if (emoKey === 'guilt') headTilt = 5;
-  else if (emoKey === 'sad') { seated = true; bounceY = 18; }
+  if (emoKey === 'happy') {
+    bounceY = -Math.abs(Math.sin(t * 4.2)) * 8;
+  } else if (emoKey === 'surprise') {
+    leanX = -6;
+    bounceY = -4;
+  } else if (emoKey === 'anxiety') {
+    shakeX = Math.sin(t * 14) * 1.6;
+  } else if (emoKey === 'anger') {
+    bounceY = Math.sin(t * 9) * 1.5;
+    leanX = 3;
+  } else if (emoKey === 'fear') {
+    shakeX = Math.sin(t * 28) * 2.8;
+    bounceY = Math.abs(Math.sin(t * 18)) * 2;
+  } else if (emoKey === 'disgust') {
+    leanX = -8;
+  } else if (emoKey === 'guilt') {
+    headTilt = 5;
+  } else if (emoKey === 'sad') {
+    seated = true;
+    bounceY = 18;
+  }
 
   const hipX = cx + leanX * 0.4 + shakeX;
   const hipY = baseY - 26 + bounceY;
@@ -151,100 +163,129 @@ function computeStickmanTargetPose(cx, baseY, emoKey, t) {
   const headX = shoulderX + (emoKey === 'guilt' ? 4 : 0);
   const headY = shoulderY - 14 + headTilt;
 
-  let lElbowX = shoulderX - 6; let lElbowY = shoulderY + 12;
-  let lHandX = shoulderX - 9; let lHandY = hipY + 4;
-  let rElbowX = shoulderX + 6; let rElbowY = shoulderY + 12;
-  let rHandX = shoulderX + 9; let rHandY = hipY + 4;
+  // Head
+  ctx.beginPath();
+  ctx.arc(headX, headY, 9.5, 0, Math.PI * 2);
+  ctx.stroke();
 
+  // Eyes / Expression
+  ctx.save();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 1.6;
+  if (emoKey === 'happy') {
+    ctx.beginPath();
+    ctx.arc(headX, headY + 1, 4.5, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  } else if (emoKey === 'surprise') {
+    ctx.beginPath();
+    ctx.arc(headX - 3, headY - 1, 1.5, 0, Math.PI * 2);
+    ctx.arc(headX + 3, headY - 1, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = '700 13px "IBM Plex Mono", monospace';
+    ctx.fillText('!', headX + 15, headY - 10 + Math.sin(t * 8) * 2);
+  } else if (emoKey === 'anger') {
+    ctx.beginPath();
+    ctx.moveTo(headX - 5, headY - 3); ctx.lineTo(headX - 1, headY - 1);
+    ctx.moveTo(headX + 5, headY - 3); ctx.lineTo(headX + 1, headY - 1);
+    ctx.stroke();
+  } else if (emoKey === 'sad' || emoKey === 'guilt') {
+    ctx.beginPath();
+    ctx.arc(headX, headY + 5, 3.5, 1.15 * Math.PI, 1.85 * Math.PI);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Torso
+  ctx.beginPath();
+  ctx.moveTo(shoulderX, shoulderY);
+  ctx.lineTo(hipX, hipY);
+  ctx.stroke();
+
+  // Arms
+  ctx.beginPath();
   if (emoKey === 'happy') {
     const wave = Math.sin(t * 6) * 4;
-    lElbowX = shoulderX - 8; lElbowY = shoulderY - 5 + wave * 0.5;
-    lHandX = shoulderX - 16; lHandY = shoulderY - 14 + wave;
-    rElbowX = shoulderX + 8; rElbowY = shoulderY - 5 - wave * 0.5;
-    rHandX = shoulderX + 16; rHandY = shoulderY - 14 - wave;
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX - 16, shoulderY - 14 + wave);
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX + 16, shoulderY - 14 - wave);
   } else if (emoKey === 'surprise') {
-    lElbowX = shoulderX - 8; lElbowY = shoulderY - 2; lHandX = shoulderX - 14; lHandY = shoulderY - 8;
-    rElbowX = shoulderX + 8; rElbowY = shoulderY - 2; rHandX = shoulderX + 14; rHandY = shoulderY - 8;
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX - 14, shoulderY - 8);
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX + 14, shoulderY - 8);
   } else if (emoKey === 'anxiety') {
-    rElbowX = shoulderX + 10; rElbowY = shoulderY + 6; rHandX = headX + 4; rHandY = headY + 7;
-    lElbowX = shoulderX - 6; lElbowY = shoulderY + 10; lHandX = shoulderX - 11; lHandY = shoulderY + 18;
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX + 10, shoulderY + 6);
+    ctx.lineTo(headX + 4, headY + 7);
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX - 11, shoulderY + 18);
   } else if (emoKey === 'anger') {
-    lElbowX = shoulderX - 13; lElbowY = shoulderY + 13; lHandX = hipX - 4; lHandY = hipY;
-    rElbowX = shoulderX + 13; rElbowY = shoulderY + 13; rHandX = hipX + 4; rHandY = hipY;
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX - 13, shoulderY + 13);
+    ctx.lineTo(hipX - 4, hipY);
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX + 13, shoulderY + 13);
+    ctx.lineTo(hipX + 4, hipY);
   } else if (emoKey === 'fear') {
-    const vib = Math.sin(t * 24) * 2;
-    lElbowX = shoulderX - 9; lElbowY = shoulderY - 3 + vib; lHandX = shoulderX - 14; lHandY = shoulderY - 10 + vib;
-    rElbowX = shoulderX + 9; rElbowY = shoulderY - 3 - vib; rHandX = shoulderX + 14; rHandY = shoulderY - 10 - vib;
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX - 14, shoulderY - 10 + Math.sin(t * 24) * 2);
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX + 14, shoulderY - 10 - Math.sin(t * 24) * 2);
   } else if (emoKey === 'disgust') {
-    rElbowX = shoulderX + 16; rElbowY = shoulderY - 4; rHandX = shoulderX + 20; rHandY = shoulderY - 10;
-    lElbowX = shoulderX - 5; lElbowY = shoulderY + 10; lHandX = shoulderX - 10; lHandY = shoulderY + 16;
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX + 16, shoulderY - 4);
+    ctx.lineTo(shoulderX + 20, shoulderY - 10);
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX - 10, shoulderY + 16);
   } else if (emoKey === 'guilt') {
-    lElbowX = shoulderX - 11; lElbowY = shoulderY - 4; lHandX = headX - 6; lHandY = headY;
-    rElbowX = shoulderX + 5; rElbowY = shoulderY + 11; rHandX = shoulderX + 9; rHandY = shoulderY + 18;
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX - 11, shoulderY - 4);
+    ctx.lineTo(headX - 6, headY);
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX + 9, shoulderY + 18);
+  } else {
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX - 9, hipY + 4);
+    ctx.moveTo(shoulderX, shoulderY + 3);
+    ctx.lineTo(shoulderX + 9, hipY + 4);
   }
+  ctx.stroke();
 
-  let lKneeX; let lKneeY; let lFootX; let lFootY;
-  let rKneeX; let rKneeY; let rFootX; let rFootY;
-
+  // Legs
+  ctx.beginPath();
   if (seated) {
-    rKneeX = hipX + 12; rKneeY = hipY + 6; rFootX = hipX + 16; rFootY = baseY;
-    lKneeX = hipX - 10; lKneeY = hipY + 8; lFootX = hipX - 12; lFootY = baseY;
+    ctx.moveTo(hipX, hipY);
+    ctx.lineTo(hipX + 12, hipY + 6);
+    ctx.lineTo(hipX + 16, baseY);
+    ctx.moveTo(hipX, hipY);
+    ctx.lineTo(hipX - 10, hipY + 8);
+    ctx.lineTo(hipX - 12, baseY);
   } else {
     const tap = emoKey === 'anxiety' ? Math.abs(Math.sin(t * 10)) * 4 : 0;
     const kneeShake = emoKey === 'fear' ? Math.sin(t * 30) * 3 : 0;
-    lKneeX = hipX - 8 + kneeShake; lKneeY = hipY + 14; lFootX = hipX - 11; lFootY = baseY;
-    rKneeX = hipX + 8 - kneeShake; rKneeY = hipY + 14; rFootX = hipX + 11; rFootY = baseY - tap;
+    ctx.moveTo(hipX, hipY);
+    ctx.lineTo(hipX - 8 + kneeShake, hipY + 14);
+    ctx.lineTo(hipX - 11, baseY);
+    ctx.moveTo(hipX, hipY);
+    ctx.lineTo(hipX + 8 - kneeShake, hipY + 14);
+    ctx.lineTo(hipX + 11, baseY - tap);
   }
-
-  return {
-    headX, headY, shoulderX, shoulderY, hipX, hipY,
-    lElbowX, lElbowY, lHandX, lHandY,
-    rElbowX, rElbowY, rHandX, rHandY,
-    lKneeX, lKneeY, lFootX, lFootY,
-    rKneeX, rKneeY, rFootX, rFootY,
-  };
-}
-
-function drawRadarReticle(ctx, cx, cy, radius, t, light, accentColor) {
-  ctx.save();
-  const ringCol = light ? 'rgba(15, 23, 42, 0.11)' : 'rgba(255, 255, 255, 0.09)';
-  const tickCol = light ? 'rgba(124, 58, 237, 0.28)' : 'rgba(139, 92, 246, 0.34)';
-
-  [radius, radius * 0.68, radius * 0.38].forEach((r, idx) => {
-    ctx.beginPath();
-    ctx.strokeStyle = idx === 0 ? tickCol : ringCol;
-    ctx.lineWidth = 1;
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-  });
-
-  ctx.strokeStyle = ringCol;
-  ctx.beginPath();
-  ctx.moveTo(cx - radius - 6, cy);
-  ctx.lineTo(cx + radius + 6, cy);
-  ctx.moveTo(cx, cy - radius - 6);
-  ctx.lineTo(cx, cy + radius + 6);
   ctx.stroke();
 
-  ctx.strokeStyle = tickCol;
-  for (let i = 0; i < 12; i += 1) {
-    const angle = (i / 12) * Math.PI * 2;
-    const inner = i % 3 === 0 ? radius - 5 : radius - 3;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner);
-    ctx.lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
-    ctx.stroke();
-  }
-
-  const sweep = (t * 0.85) % (Math.PI * 2);
-  ctx.beginPath();
-  ctx.strokeStyle = accentColor;
-  ctx.globalAlpha = light ? 0.35 : 0.45;
-  ctx.lineWidth = 1.5;
-  ctx.arc(cx, cy, radius, sweep, sweep + 0.65);
-  ctx.stroke();
   ctx.restore();
 }
+
+const LIGHT_EMOTION_COLORS = {
+  happy: { color: '#0bb874', secondary: '#089e62' },
+  surprise: { color: '#0bb874', secondary: '#7c2ae8' },
+  anxiety: { color: '#6b3cc9', secondary: '#7c2ae8' },
+  anger: { color: '#7c2ae8', secondary: '#e0244e' },
+  fear: { color: '#dc264d', secondary: '#b91c3c' },
+  disgust: { color: '#7c2ae8', secondary: '#0bb874' },
+  guilt: { color: '#5c4b8a', secondary: '#7c2ae8' },
+  sad: { color: '#4c3f6b', secondary: '#6b5b8c' },
+};
 
 export default function BehavioralFrequencyPanel({ expenses, budget, animationTick = 0, theme = 'dark' }) {
   const [selectedMode, setSelectedMode] = useState('auto');
@@ -253,10 +294,11 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
   const visibleRef = useRef(true);
   const timeRef = useRef(0.8);
   const lastTsRef = useRef(0);
-  const poseRef = useRef(null);
 
   useEffect(() => {
-    if (animationTick > 0) setSelectedMode('auto');
+    if (animationTick > 0) {
+      setSelectedMode('auto');
+    }
   }, [animationTick]);
 
   const metrics = useMemo(() => {
@@ -271,20 +313,20 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
       .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
 
     const total = items.reduce((s, e) => s + e.amount, 0);
-    const effectiveBudget = budget > 0 ? budget : Math.max(50000, total * 1.4);
+    const effectiveBudget = budget > 0 ? budget : Math.max(30000, total * 1.45);
     const ratio = total / Math.max(1, effectiveBudget);
     const last = items[items.length - 1] || null;
     const avg = total / Math.max(1, items.length);
 
     let autoEmotion = 'happy';
     if (!items.length) autoEmotion = 'happy';
-    else if (ratio >= 1.2) autoEmotion = 'sad';
-    else if (ratio >= 0.95) autoEmotion = 'fear';
-    else if (last && last.impulse && ratio >= 0.65) autoEmotion = 'disgust';
-    else if (last && last.amount > avg * 1.85 && ratio >= 0.7) autoEmotion = 'anger';
+    else if (ratio >= 1.25) autoEmotion = 'sad';
+    else if (ratio > 1.0) autoEmotion = 'fear';
+    else if (last && last.impulse && ratio > 0.65) autoEmotion = 'disgust';
+    else if (last && last.amount > avg * 1.9 && ratio > 0.75) autoEmotion = 'anger';
     else if (last && last.amount > avg * 1.75) autoEmotion = 'surprise';
-    else if (ratio >= 0.85) autoEmotion = 'guilt';
-    else if (ratio >= 0.65) autoEmotion = 'anxiety';
+    else if (ratio >= 0.9) autoEmotion = 'guilt';
+    else if (ratio >= 0.7) autoEmotion = 'anxiety';
 
     return { ratio, autoEmotion, pctLevel: Math.min(999, Math.round(ratio * 100)) };
   }, [expenses, budget]);
@@ -303,18 +345,17 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
     const canvas = canvasRef.current;
     const stage = stageRef.current;
     if (!canvas || !stage) return undefined;
+
     const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
     if (!ctx) return undefined;
 
-    const reduced = typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    const paint = (dt = 0.016) => {
-      const width = Math.max(240, Math.round(stage.clientWidth || 360));
-      const height = Math.max(196, Math.round(stage.clientHeight || 236));
+    const paint = () => {
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(220, Math.round(rect.width || stage.clientWidth || 360));
+      const height = Math.max(190, Math.round(rect.height || stage.clientHeight || 224));
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const targetW = Math.floor(width * dpr);
-      const targetH = Math.floor(height * dpr);
+      const targetW = Math.max(1, Math.floor(width * dpr));
+      const targetH = Math.max(1, Math.floor(height * dpr));
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
@@ -322,44 +363,39 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
 
       const { activeEmotionKey: emoKey, emo: currentEmo, emoPalette: pal, isLight: light, ratio } = liveRef.current;
       const t = timeRef.current;
-      const intensity = clamp(0.32 + ratio * 0.7, 0.32, 1.25);
-      const mintBar = light ? '#059669' : '#10B981';
-      const violetMid = light ? 'rgba(124, 58, 237, 0.72)' : 'rgba(139, 92, 246, 0.68)';
-      const violetBase = light ? 'rgba(124, 58, 237, 0.14)' : 'rgba(139, 92, 246, 0.16)';
+      const intensity = clamp(0.28 + ratio * 0.72, 0.28, 1.25);
+      const mintBar = light ? '#0bb874' : '#14f195';
+      const violetMid = light ? 'rgba(124, 42, 232, 0.72)' : 'rgba(153, 69, 255, 0.65)';
+      const violetBase = light ? 'rgba(124, 42, 232, 0.16)' : 'rgba(153, 69, 255, 0.14)';
 
       ctx.save();
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, width, height);
 
-      const baseY = height - 26;
-      const reticleCx = Math.max(70, Math.min(92, width * 0.24));
-      const reticleCy = baseY - 38;
-      const reticleRadius = Math.min(54, height * 0.28);
-
-      drawRadarReticle(ctx, reticleCx, reticleCy, reticleRadius, t, light, pal.color);
-
-      ctx.strokeStyle = light ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.10)';
+      const baseY = height - 30;
+      ctx.strokeStyle = light ? 'rgba(13, 12, 17, 0.14)' : 'rgba(236, 228, 253, 0.12)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(14, baseY);
-      ctx.lineTo(width - 14, baseY);
+      ctx.moveTo(16, baseY);
+      ctx.lineTo(width - 16, baseY);
       ctx.stroke();
 
-      const specStartX = reticleCx + reticleRadius + 16;
-      const specEndX = width - 14;
-      const specWidth = Math.max(70, specEndX - specStartX);
-      const barCount = width < 340 ? 12 : 16;
+      // Live Frequency Level Visualizer (Multi-bar spectrum in mint & violet)
+      const specStartX = Math.max(106, width * 0.34);
+      const specEndX = width - 16;
+      const specWidth = Math.max(60, specEndX - specStartX);
+      const barCount = width < 340 ? 14 : 18;
       const barGap = 4;
       const barW = Math.max(3, (specWidth - barGap * (barCount - 1)) / barCount);
-      const maxBarH = Math.max(58, baseY - 46);
+      const maxBarH = Math.max(54, baseY - 38);
 
       for (let i = 0; i < barCount; i += 1) {
         const pct = i / Math.max(1, barCount - 1);
-        const envelope = 0.4 + 0.6 * Math.sin(pct * Math.PI);
+        const envelope = 0.42 + 0.58 * Math.sin(pct * Math.PI);
         const waveA = 0.5 + 0.5 * Math.sin(pct * Math.PI * 2.2 * currentEmo.freq - t * (currentEmo.speed * 1.15));
         const waveB = 0.5 + 0.5 * Math.cos(pct * Math.PI * 4.1 + t * (currentEmo.speed * 0.85));
         const jitterTerm = currentEmo.jitter > 0 ? Math.abs(Math.sin(i * 11.7 + t * 18)) * 0.25 * currentEmo.jitter : 0;
-        const level = clamp((0.18 + (waveA * 0.52 + waveB * 0.3 + jitterTerm) * envelope) * intensity, 0.12, 1);
+        const level = clamp((0.18 + (waveA * 0.52 + waveB * 0.3 + jitterTerm) * envelope) * intensity, 0.1, 1);
         const bh = Math.max(6, level * maxBarH);
         const bx = specStartX + i * (barW + barGap);
         const by = baseY - bh;
@@ -376,33 +412,39 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
         ctx.fillRect(bx, by - 2.5, barW, 2);
       }
 
-      const waveMidY = baseY - maxBarH * 0.44;
+      // Multi-harmonic Frequency Wave
+      const waveStartX = 16;
+      const waveEndX = width - 16;
+      const waveMidY = height * 0.58;
+
       ctx.save();
-      const grad = ctx.createLinearGradient(specStartX, 0, specEndX, 0);
+      const grad = ctx.createLinearGradient(waveStartX, 0, waveEndX, 0);
       grad.addColorStop(0, pal.color);
       grad.addColorStop(0.55, pal.secondary);
       grad.addColorStop(1, pal.color);
       ctx.strokeStyle = grad;
-      ctx.lineWidth = 2.1;
+      ctx.lineWidth = 2.4;
       ctx.shadowColor = pal.color;
-      ctx.shadowBlur = light ? 3 : 9;
+      ctx.shadowBlur = light ? 4 : ((window.innerWidth || 1440) < 768 ? 6 : 12);
       ctx.beginPath();
 
-      const steps = 84;
-      const dynamicAmp = currentEmo.amp * clamp(0.75 + ratio * 0.45, 0.75, 1.3);
+      const steps = 110;
+      const dynamicAmp = currentEmo.amp * clamp(0.75 + ratio * 0.45, 0.75, 1.35);
       for (let i = 0; i <= steps; i += 1) {
         const pct = i / steps;
-        const x = specStartX + (specEndX - specStartX) * pct;
+        const x = waveStartX + (waveEndX - waveStartX) * pct;
         const env = Math.sin(pct * Math.PI);
         let yOff =
           Math.sin(pct * Math.PI * 2 * currentEmo.freq - t * currentEmo.speed) * dynamicAmp
           + Math.sin(pct * Math.PI * 4 * currentEmo.freq + t * currentEmo.speed * 1.4) * (dynamicAmp * 0.35);
+
         if (currentEmo.jagged) {
           yOff = Math.sign(yOff) * Math.pow(Math.abs(yOff / Math.max(1, dynamicAmp)), 0.65) * dynamicAmp;
         }
         if (currentEmo.jitter > 0) {
           yOff += Math.sin(i * 19.3 + t * 25) * dynamicAmp * 0.25 * currentEmo.jitter;
         }
+
         const y = waveMidY + yOff * env;
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
@@ -410,72 +452,17 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
       ctx.stroke();
       ctx.restore();
 
-      const target = computeStickmanTargetPose(reticleCx, baseY, emoKey, t);
-      if (!poseRef.current || reduced) {
-        poseRef.current = { ...target };
-      } else {
-        const alpha = clamp(1 - Math.exp(-11 * Math.max(0.016, dt)), 0.14, 0.6);
-        Object.keys(target).forEach((key) => {
-          poseRef.current[key] = lerp(poseRef.current[key], target[key], alpha);
-        });
-      }
-
-      const p = poseRef.current;
-      ctx.save();
-      ctx.strokeStyle = pal.color;
-      ctx.fillStyle = pal.color;
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.shadowColor = pal.color;
-      ctx.shadowBlur = light ? 4 : 10;
-
-      ctx.beginPath();
-      ctx.arc(p.headX, p.headY, 9.2, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.save();
-      ctx.shadowBlur = 0;
-      ctx.lineWidth = 1.6;
-      if (emoKey === 'happy') {
-        ctx.beginPath();
-        ctx.arc(p.headX, p.headY + 1, 4.3, 0.15 * Math.PI, 0.85 * Math.PI);
-        ctx.stroke();
-      } else if (emoKey === 'surprise') {
-        ctx.beginPath();
-        ctx.arc(p.headX - 3, p.headY - 1, 1.4, 0, Math.PI * 2);
-        ctx.arc(p.headX + 3, p.headY - 1, 1.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.font = '700 13px "JetBrains Mono", monospace';
-        ctx.fillText('!', p.headX + 14, p.headY - 9 + Math.sin(t * 8) * 2);
-      } else if (emoKey === 'anger') {
-        ctx.beginPath();
-        ctx.moveTo(p.headX - 5, p.headY - 3); ctx.lineTo(p.headX - 1, p.headY - 1);
-        ctx.moveTo(p.headX + 5, p.headY - 3); ctx.lineTo(p.headX + 1, p.headY - 1);
-        ctx.stroke();
-      } else if (emoKey === 'sad' || emoKey === 'guilt') {
-        ctx.beginPath();
-        ctx.arc(p.headX, p.headY + 5, 3.4, 1.15 * Math.PI, 1.85 * Math.PI);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      ctx.beginPath();
-      ctx.moveTo(p.shoulderX, p.shoulderY); ctx.lineTo(p.hipX, p.hipY);
-      ctx.moveTo(p.shoulderX, p.shoulderY + 3); ctx.lineTo(p.lElbowX, p.lElbowY); ctx.lineTo(p.lHandX, p.lHandY);
-      ctx.moveTo(p.shoulderX, p.shoulderY + 3); ctx.lineTo(p.rElbowX, p.rElbowY); ctx.lineTo(p.rHandX, p.rHandY);
-      ctx.moveTo(p.hipX, p.hipY); ctx.lineTo(p.lKneeX, p.lKneeY); ctx.lineTo(p.lFootX, p.lFootY);
-      ctx.moveTo(p.hipX, p.hipY); ctx.lineTo(p.rKneeX, p.rKneeY); ctx.lineTo(p.rFootX, p.rFootY);
-      ctx.stroke();
-
-      ctx.restore();
+      // Exact Luminous Stickman on the left-center stage
+      drawStickman(ctx, Math.min(62, width * 0.2), baseY, emoKey, t, pal.color);
       ctx.restore();
     };
 
     let io = null;
     if ('IntersectionObserver' in window) {
       io = new window.IntersectionObserver(
-        (entries) => { visibleRef.current = Boolean(entries[0]?.isIntersecting); },
+        (entries) => {
+          visibleRef.current = Boolean(entries[0]?.isIntersecting);
+        },
         { threshold: 0.05 },
       );
       io.observe(canvas);
@@ -483,15 +470,22 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
 
     let ro = null;
     if (typeof window.ResizeObserver === 'function') {
-      ro = new window.ResizeObserver(() => paint(0.016));
+      ro = new window.ResizeObserver(paint);
       ro.observe(stage);
     }
+    window.addEventListener('resize', paint, { passive: true });
+    window.addEventListener('orientationchange', paint, { passive: true });
+
+    const reduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     if (reduced) {
-      paint(0.016);
+      paint();
       return () => {
         if (io) io.disconnect();
         if (ro) ro.disconnect();
+        window.removeEventListener('resize', paint);
+        window.removeEventListener('orientationchange', paint);
       };
     }
 
@@ -502,7 +496,7 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
       const dt = Math.min(0.05, (ts - lastTsRef.current) / 1000 || 0.016);
       lastTsRef.current = ts;
       timeRef.current += dt;
-      paint(dt);
+      paint();
     };
     rafId = window.requestAnimationFrame(tick);
 
@@ -510,24 +504,36 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (io) io.disconnect();
       if (ro) ro.disconnect();
+      window.removeEventListener('resize', paint);
+      window.removeEventListener('orientationchange', paint);
     };
   }, []);
 
   return (
-    <article id="behavioral-frequency" className="glass-card frequency-panel" aria-labelledby="frequency-panel-title">
-      <header className="panel-head">
+    <article
+      id="behavioral-frequency"
+      className="frequency-panel"
+      data-reveal=""
+      data-reveal-delay="80"
+      aria-labelledby="frequency-panel-title"
+    >
+      <header className="frequency-panel-head">
         <div>
-          <p className="card-kicker">
-            <span className="live-dot-violet" aria-hidden="true" />
-            PULSE // 8-EMOTION TELEMETRY
+          <p className="mono-kicker combo-kicker">
+            <span className="scan-dot" aria-hidden="true" />
+            PULSE // BEHAVIORAL FREQUENCY
           </p>
-          <h3 id="frequency-panel-title" className="card-heading">Frequency &amp; Stickman</h3>
+          <h3 id="frequency-panel-title" className="frequency-title">Live Frequency &amp; State</h3>
         </div>
         <span
-          className="emotion-status-pill mono-num"
+          className="emotion-status-pill"
           style={{ borderColor: emoPalette.color, color: emoPalette.color }}
         >
-          <span className="emotion-dot" aria-hidden="true" style={{ backgroundColor: emoPalette.color }} />
+          <span
+            className="emotion-dot"
+            aria-hidden="true"
+            style={{ backgroundColor: emoPalette.color }}
+          />
           <span>STATE: {emo.label}</span>
         </span>
       </header>
@@ -537,11 +543,11 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
           ref={canvasRef}
           className="frequency-canvas"
           role="img"
-          aria-label="Live frequency level bars and reactive 8-emotion stickman inside circular radar reticle"
+          aria-label="Live spending frequency level meter and reactive emotion stickman"
         />
-        <div className="frequency-canvas-badges mono-num" aria-hidden="true">
-          <span className="freq-badge">{emo.hz}</span>
-          <span className="freq-badge freq-badge-lvl" style={{ color: emoPalette.color }}>
+        <div className="frequency-canvas-badges" aria-hidden="true">
+          <span className="frequency-hz-badge">{emo.hz}</span>
+          <span className="frequency-level-badge" style={{ color: emoPalette.color }}>
             LVL {metrics.pctLevel}%
           </span>
         </div>
@@ -549,8 +555,8 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
 
       <div className="frequency-cues">
         <p className="frequency-insight">{emo.insight}</p>
-        <p className="frequency-cue-line mono-num">{emo.bodyCue}</p>
-        <p className="frequency-cue-line mono-num">{emo.gestureCue}</p>
+        <p className="frequency-cue-line">{emo.bodyCue}</p>
+        <p className="frequency-cue-line">{emo.gestureCue}</p>
       </div>
 
       <footer className="frequency-pills" aria-label="Emotion preview filters">

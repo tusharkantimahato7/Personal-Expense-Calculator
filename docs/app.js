@@ -1,888 +1,1267 @@
-/* ==========================================================================
-   SPENDBOOK — EXPENSE LEDGER (Self-Contained Local Vault Edition)
-   Zero-dependency runtime: Local Vault + Dual-Theme + 60fps Canvas Telemetry
-   ========================================================================== */
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'spendbook_vault_v2';
-  const LEGACY_KEYS = ['spendbook_vault_v1', 'stillbook_vault_v1'];
-  const DEFAULT_MONTH = '2026-12';
-  const DEFAULT_BUDGET = 50000;
+  const STORAGE_KEY = 'spendbook_luminous_vault_v1';
+  const LEGACY_STORAGE_KEY = 'stillbook_luminous_vault_v1';
   const MAX_AMOUNT = 100000000;
-  const CATEGORIES = ['Food', 'Bills', 'Travel', 'Tech', 'Other'];
-  const MONTH_LABELS = {
-    '2026-12': 'December 2026',
-    '2026-11': 'November 2026',
-    '2026-10': 'October 2026',
-    all: 'All Months',
+  const DEFAULT_CATEGORIES = [
+    'Housing',
+    'Food & drink',
+    'Transport',
+    'Utilities',
+    'Shopping',
+    'Health',
+    'Other',
+  ];
+
+  const CATEGORY_COLORS = {
+    'Housing': '#9945ff',
+    'Food & drink': '#14f195',
+    'Transport': '#dfcdf5',
+    'Utilities': '#55e9ab',
+    'Shopping': '#ab66ff',
+    'Health': '#f48252',
+    'Other': '#8c8c8c',
   };
 
-  const $ = (sel, root = document) => root.querySelector(sel);
-  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
-  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-  const lerp = (a, b, x) => a + (b - a) * x;
-  const P = (t, a, b) => clamp((t - a) / (b - a));
-  const easeOut = (x) => 1 - Math.pow(1 - x, 3);
-  const easeOutExpo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
-  const easeOutBack = (x) => {
-    const c1 = 1.70158;
-    const c3 = c1 + 1;
-    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  const FALLBACK_PALETTE = ['#14f195', '#9945ff', '#dfcdf5', '#55e9ab', '#ab66ff', '#f48252', '#ff754a'];
+
+  const state = {
+    mode: 'local', // 'api' | 'local'
+    expenses: [],
+    budget: 0,
+    summary: null,
+    categoryLabels: [],
+    categoryValues: [],
+    activeCategory: 'ALL',
+    searchQuery: '',
+    sortBy: 'date-desc',
+    csrfToken: '',
+    authEnabled: false,
+    ready: false,
+    pendingDeleteId: null,
+    pendingClearMonth: false,
+    pendingRestoreDemo: false,
   };
 
-  const round2 = (v) => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
+  const $ = (selector) => document.querySelector(selector);
+  const $$ = (selector) => Array.from(document.querySelectorAll(selector));
 
-  const inrFormatter = new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const monthInput = $('#month');
+  const budgetDialog = $('#budget-dialog');
+  const inlineFormPanel = $('#inline-form-panel');
+  const toggleInlineFormBtn = $('#toggle-inline-form');
+  const expenseForm = $('#expense-form');
+  const budgetForm = $('#budget-form');
+  const searchInput = $('#expense-search');
+  const sortSelect = $('#expense-sort');
+  const clearFiltersBtn = $('#clear-filters-btn');
+  const clearMonthBtn = $('#clear-month-btn');
+  const resetDemoBtn = $('#reset-demo-btn');
+  const mobileMenuToggle = $('#mobile-menu-toggle');
+  const mobileDrawer = $('#mobile-drawer');
 
-  function formatINR(amount) {
-    const n = Number(amount);
-    if (!Number.isFinite(n)) return inrFormatter.format(0);
-    return inrFormatter.format(n);
-  }
-
-  function formatCompactINR(amount) {
-    const n = Number(amount);
-    if (!Number.isFinite(n)) return formatINR(0);
-    const sign = n < 0 ? '-' : '';
-    const abs = Math.abs(n);
-    if (abs >= 10000000) return `${sign}₹${(abs / 10000000).toFixed(2)}Cr`;
-    if (abs >= 1000000) return `${sign}₹${(abs / 100000).toFixed(2)}L`;
-    return inrFormatter.format(n);
-  }
-
-  function formatAxisRupee(value) {
-    const num = Number(value || 0);
-    if (!Number.isFinite(num) || num <= 0) return '₹0';
-    if (num >= 10000000) return `₹${(num / 10000000).toFixed(1)}Cr`;
-    if (num >= 100000) return `₹${(num / 100000).toFixed(1)}L`;
-    if (num >= 1000) return `₹${(num / 1000).toFixed(num >= 10000 ? 0 : 1)}k`;
-    return `₹${Math.round(num)}`;
-  }
-
-  function normalizeCategory(raw) {
-    const s = String(raw || '').trim().toLowerCase();
-    if (!s) return 'Other';
-    if (s.includes('food') || s.includes('drink') || s.includes('coffee') || s.includes('grocer')) return 'Food';
-    if (s.includes('bill') || s.includes('util') || s.includes('rent') || s.includes('hous')) return 'Bills';
-    if (s.includes('travel') || s.includes('transp') || s.includes('metro') || s.includes('cab')) return 'Travel';
-    if (s.includes('tech') || s.includes('dev') || s.includes('hardw') || s.includes('shop')) return 'Tech';
-    if (CATEGORIES.includes(String(raw).trim())) return String(raw).trim();
-    return 'Other';
-  }
-
-  function formatDateDisplay(isoDate) {
-    const parts = String(isoDate || '').split('-');
-    if (parts.length !== 3) return isoDate || '—';
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const mIdx = Number(parts[1]) - 1;
-    const mName = months[mIdx] || parts[1];
-    return `${parts[2]} ${mName} ${parts[0]}`;
-  }
-
-  function getTodayISO(preferredMonth) {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    const todayYm = `${y}-${m}`;
-    if (preferredMonth && preferredMonth !== 'all' && preferredMonth !== todayYm) {
-      const [py, pm] = preferredMonth.split('-').map(Number);
-      const maxD = new Date(py, pm, 0).getDate();
-      const clampedDay = String(Math.min(Number(d), maxD)).padStart(2, '0');
-      return `${preferredMonth}-${clampedDay}`;
-    }
-    return `${y}-${m}-${d}`;
-  }
-
-  function getDaysRemaining(ym) {
-    if (ym === 'all') return 30;
-    const [y, m] = String(ym || DEFAULT_MONTH).split('-').map(Number);
-    if (!y || !m) return 30;
-    const totalDays = new Date(y, m, 0).getDate();
-    const now = new Date();
-    const todayYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    if (ym === todayYm) {
-      return Math.max(1, totalDays - now.getDate() + 1);
-    }
-    return totalDays;
-  }
-
-  function csvSafeCell(value) {
-    const raw = String(value ?? '');
-    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-    return `"${safe.replace(/"/g, '""')}"`;
-  }
-
-  function shortenLabel(text, maxLen = 9) {
-    const clean = String(text || '').trim();
-    if (!clean) return '—';
-    if (clean.length <= maxLen) return clean;
-    return `${clean.slice(0, Math.max(1, maxLen - 1))}…`;
-  }
+  let toastTimer = null;
+  let deleteConfirmTimer = null;
+  let clearConfirmTimer = null;
+  let demoConfirmTimer = null;
+  let revealObserver = null;
 
   const reducedMotionQuery = typeof window.matchMedia === 'function'
     ? window.matchMedia('(prefers-reduced-motion: reduce)')
     : { matches: false };
 
   /* ========================================================================
-     === THEME TOGGLE BUTTON START ===
-     From Uiverse.io by andrew-demchenk0 - https://uiverse.io/andrew-demchenk0/honest-stingray-90
-     MIT License, Copyright (c) andrew-demchenk0 (A)
+     UTILITIES & VALIDATION
      ======================================================================== */
-  const THEME_STORAGE_KEY = 'spendbook_theme_v1';
 
-  function isLightTheme() {
-    return document.documentElement.getAttribute('data-theme') === 'light';
+  function todayDate() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
   }
 
-  function applyTheme(nextTheme, persist = true) {
-    const resolved = nextTheme === 'light' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', resolved);
-
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute('content', resolved === 'light' ? '#F8FAFC' : '#0E1117');
-    }
-
-    const input = $('#theme-toggle-input');
-    if (input) {
-      const isDark = resolved === 'dark';
-      input.checked = isDark;
-      const labelText = isDark ? 'Switch to White Mode' : 'Switch to Black Mode';
-      input.setAttribute('aria-label', labelText);
-      const wrapLabel = input.closest('label');
-      if (wrapLabel) wrapLabel.setAttribute('title', labelText);
-    }
-
-    if (persist) {
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, resolved);
-      } catch (_err) {
-        // Ignore private browsing quota errors
-      }
-    }
-
-    if (state.ready) {
-      paintComboFrame(comboState.u);
-      updateBehavioralUI();
-      drawWaveformAndStickman();
-    }
+  function currentMonth() {
+    return todayDate().slice(0, 7);
   }
 
-  function initThemeToggle() {
-    let initial = 'dark';
-    try {
-      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'light' || saved === 'dark') {
-        initial = saved;
-      }
-    } catch (_err) {
-      initial = 'dark';
-    }
-
-    applyTheme(initial, false);
-
-    const input = $('#theme-toggle-input');
-    if (input) {
-      input.addEventListener('change', () => {
-        applyTheme(input.checked ? 'dark' : 'light', true);
-        showToast(input.checked ? 'Black Mode activated' : 'White Mode activated', 'violet');
-      });
-    }
+  function round2(value) {
+    return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
   }
-  /* === THEME TOGGLE BUTTON END === */
+
+  function hasMoreThanTwoDecimals(rawValue) {
+    const str = String(rawValue ?? '').trim();
+    const dotIndex = str.indexOf('.');
+    if (dotIndex === -1) return false;
+    const decimals = str.slice(dotIndex + 1).replace(/0+$/, '');
+    return decimals.length > 2;
+  }
+
+  function formatCurrency(amount) {
+    const numeric = Number(amount);
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(Number.isFinite(numeric) ? numeric : 0);
+  }
+
+  function formatCompactCurrency(amount) {
+    const numeric = Number(amount);
+    if (!Number.isFinite(numeric)) return formatCurrency(0);
+    const sign = numeric < 0 ? '-' : '';
+    const abs = Math.abs(numeric);
+    if (abs >= 10000000) {
+      return `${sign}₹${(abs / 10000000).toFixed(2)}Cr`;
+    }
+    if (abs >= 1000000) {
+      return `${sign}₹${(abs / 100000).toFixed(2)}L`;
+    }
+    return formatCurrency(numeric);
+  }
+
+  function categoryColor(name, index = 0) {
+    if (CATEGORY_COLORS[name]) {
+      return CATEGORY_COLORS[name];
+    }
+    let hash = index;
+    for (let i = 0; i < String(name).length; i += 1) {
+      hash = (hash * 31 + String(name).charCodeAt(i)) % FALLBACK_PALETTE.length;
+    }
+    return FALLBACK_PALETTE[Math.abs(hash) % FALLBACK_PALETTE.length];
+  }
+
+  function daysRemainingInMonth(ym) {
+    const [yearStr, monthStr] = String(ym || currentMonth()).split('-');
+    const year = Number(yearStr);
+    const month = Number(monthStr);
+    if (!year || !month) return 1;
+
+    const totalDays = new Date(year, month, 0).getDate();
+    const now = new Date();
+    const nowYm = currentMonth();
+
+    if (ym === nowYm) {
+      return Math.max(1, totalDays - now.getDate() + 1);
+    }
+    return totalDays;
+  }
+
+  function announce(message) {
+    const toast = $('#announcement');
+    if (!toast) return;
+    toast.textContent = message;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.hidden = true;
+    }, 3200);
+  }
+
+  function setSyncBadge(label, tone = 'ok') {
+    const pill = $('#sync-status');
+    const text = $('#sync-label');
+    if (pill) pill.dataset.tone = tone;
+    if (text) text.textContent = label;
+  }
+
+  function setWorkspaceError(message) {
+    const box = $('#error-box');
+    const msg = $('#workspace-error');
+    if (!box || !msg) return;
+    box.hidden = !message;
+    msg.textContent = message || '';
+  }
+
+  function showFormError(elementId, message) {
+    const el = $(elementId);
+    if (!el) return;
+    el.textContent = message || '';
+    el.hidden = !message;
+  }
 
   /* ========================================================================
-     APPLICATION STATE & CURATED MULTI-MONTH STARTER VAULT
+     60FPS CROSS-PLATFORM SCROLL-REACTIVE LIGHT STAGE & PROGRESS BAR
      ======================================================================== */
-  const state = {
-    mode: 'local',
-    csrfToken: '',
-    activeView: 'overview',
-    activeMonth: DEFAULT_MONTH,
-    activeCategory: 'All',
-    searchQuery: '',
-    sortBy: 'newest',
-    budget: DEFAULT_BUDGET,
-    expenses: [],
-    allExpenses: [],
-    lastDeleted: null,
-    ready: false,
-  };
 
-  function createStarterVault() {
-    const expenses = [
-      // December 2026 — Total ₹15,750.00 out of ₹50,000.00 (₹34,250.00 balance · 68.5% remaining)
-      { id: 101, title: 'Fiber Broadband & Power Bill', category: 'Bills', amount: 4250, expense_date: '2026-12-08', notes: '300 Mbps fiber + electricity utility' },
-      { id: 102, title: 'Cloud Server & Dev Tools Suite', category: 'Tech', amount: 3400, expense_date: '2026-12-07', notes: 'Monthly compute & IDE licenses' },
-      { id: 103, title: 'Weekly Fresh Market & Groceries', category: 'Food', amount: 2850, expense_date: '2026-12-06', notes: 'Organic produce, grains, dairy' },
-      { id: 104, title: 'Metro Smart Card & Airport Cab', category: 'Travel', amount: 2150, expense_date: '2026-12-05', notes: 'Transit top-up + express drop' },
-      { id: 105, title: 'Artisan Pour-Over & Team Lunch', category: 'Food', amount: 1250, expense_date: '2026-12-04', notes: 'Roastery sprint review lunch' },
-      { id: 106, title: 'Mechanical Keycaps & USB-C Hub', category: 'Tech', amount: 1100, expense_date: '2026-12-03', notes: 'Desk dock upgrade' },
-      { id: 107, title: 'Gym Pass & Pharmacy Essentials', category: 'Other', amount: 750, expense_date: '2026-12-02', notes: 'Wellness & recovery supplies' },
+  function setGpuTransform(el, value) {
+    if (!el || !el.style) return;
+    el.style.webkitTransform = value;
+    el.style.transform = value;
+  }
 
-      // November 2026 — Total ₹36,400.00 out of ₹50,000.00 (72.8% -> Caution Threshold)
-      { id: 201, title: 'Apartment Maintenance & Utilities', category: 'Bills', amount: 14800, expense_date: '2026-11-24', notes: 'Monthly society & energy bill' },
-      { id: 202, title: '27-inch 4K Monitor Stand & SSD', category: 'Tech', amount: 9400, expense_date: '2026-11-19', notes: '2TB NVMe backup drive' },
-      { id: 203, title: 'Intercity Flight & Cab Transfers', category: 'Travel', amount: 5600, expense_date: '2026-11-15', notes: 'Conference roundtrip fare' },
-      { id: 204, title: 'Groceries & Pantry Restock', category: 'Food', amount: 3450, expense_date: '2026-11-11', notes: 'Bi-weekly market run' },
-      { id: 205, title: 'Dinner with Co-Builders', category: 'Food', amount: 1950, expense_date: '2026-11-08', notes: 'Release celebration meal' },
-      { id: 206, title: 'Annual Books & Stationery', category: 'Other', amount: 1200, expense_date: '2026-11-04', notes: 'Design systems monographs' },
+  function sweepVisibleReveals() {
+    const vh = window.innerHeight || 900;
+    $$('[data-reveal]:not(.is-revealed)').forEach((el) => {
+      if (typeof el.getBoundingClientRect !== 'function') {
+        el.classList.add('is-revealed');
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      // Reveal if in/near viewport OR already scrolled above viewport so no card ever sticks invisible
+      if (rect.top <= vh + 24 || rect.bottom <= 0) {
+        el.classList.add('is-revealed');
+        if (revealObserver) {
+          revealObserver.unobserve(el);
+        }
+      }
+    });
+  }
 
-      // October 2026 — Total ₹24,900.00 out of ₹50,000.00 (49.8% -> Safe Runway)
-      { id: 301, title: 'Broadband, Gas & Electricity', category: 'Bills', amount: 9800, expense_date: '2026-10-25', notes: 'Consolidated monthly utilities' },
-      { id: 302, title: 'Supermarket & Fresh Produce', category: 'Food', amount: 5400, expense_date: '2026-10-20', notes: 'Monthly staples & fruits' },
-      { id: 303, title: 'Audio Interface & Cables', category: 'Tech', amount: 4600, expense_date: '2026-10-14', notes: 'Studio mic desk setup' },
-      { id: 304, title: 'Train Tickets & City Commute', category: 'Travel', amount: 3100, expense_date: '2026-10-09', notes: 'Weekend rail booking' },
-      { id: 305, title: 'Health Checkup & Vitamins', category: 'Other', amount: 2000, expense_date: '2026-10-03', notes: 'Preventive diagnostics' },
+  function initScrollMotion() {
+    const progressBar = $('#scroll-progress-bar');
+    const orbViolet = $('[data-parallax="violet"]');
+    const orbMint = $('[data-parallax="mint"]');
+    const orbLavender = $('[data-parallax="lavender"]');
+    const ambientRibbon = $('[data-parallax="ribbon"]');
+    const ambientStreaks = $('[data-parallax="streaks"]');
+    const ambientScanlines = $('[data-parallax="scanlines"]');
+    const heroStreaks = $('[data-parallax="hero-streaks"]');
+    const heroRibbon = $('[data-parallax="hero-ribbon"]');
+    const depthLayers = $$('[data-depth]');
+
+    let targetScroll = window.scrollY || 0;
+    let currentScroll = targetScroll;
+    let rafId = null;
+
+    function getMaxScroll() {
+      return Math.max(1, document.documentElement.scrollHeight - (window.innerHeight || 900));
+    }
+
+    function applyTransforms(scrollPos) {
+      const maxScroll = getMaxScroll();
+      const progress = Math.max(0, Math.min(1, scrollPos / maxScroll));
+      const isCompact = (window.innerWidth || 1440) < 768;
+      const damp = isCompact ? 0.55 : 1;
+
+      if (progressBar) {
+        setGpuTransform(progressBar, `scaleX(${progress.toFixed(4)})`);
+      }
+
+      sweepVisibleReveals();
+
+      if (reducedMotionQuery.matches) {
+        return;
+      }
+
+      // Smooth multi-layer GPU parallax transforms (pure translate3d + opacity)
+      if (orbViolet) {
+        const vx = -progress * 150 * damp;
+        const vy = progress * 190 * damp;
+        const vScale = 1 + Math.sin(progress * Math.PI) * 0.16 * damp;
+        setGpuTransform(orbViolet, `translate3d(${vx.toFixed(2)}px, ${vy.toFixed(2)}px, 0) scale(${vScale.toFixed(3)})`);
+        orbViolet.style.opacity = (0.92 - progress * 0.2).toFixed(3);
+      }
+
+      if (orbMint) {
+        const mx = progress * 185 * damp;
+        const my = -progress * 205 * damp;
+        const mScale = 0.94 + Math.sin(progress * Math.PI * 1.15) * 0.2 * damp;
+        setGpuTransform(orbMint, `translate3d(${mx.toFixed(2)}px, ${my.toFixed(2)}px, 0) scale(${mScale.toFixed(3)})`);
+        orbMint.style.opacity = (0.68 + Math.sin(progress * Math.PI) * 0.32).toFixed(3);
+      }
+
+      if (orbLavender) {
+        const lx = Math.sin(progress * Math.PI * 2) * 95 * damp;
+        const ly = -progress * 120 * damp;
+        setGpuTransform(orbLavender, `translate3d(${lx.toFixed(2)}px, ${ly.toFixed(2)}px, 0)`);
+      }
+
+      if (ambientRibbon) {
+        const rx = -progress * 64 * damp;
+        const ry = -progress * 124 * damp;
+        const rot = (progress - 0.5) * 6.5 * damp;
+        setGpuTransform(ambientRibbon, `translate3d(${rx.toFixed(2)}px, ${ry.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`);
+      }
+
+      if (ambientStreaks) {
+        setGpuTransform(ambientStreaks, `translate3d(0, ${(-progress * 90 * damp).toFixed(2)}px, 0)`);
+      }
+
+      if (ambientScanlines) {
+        const sy = (scrollPos * 0.1) % 32;
+        setGpuTransform(ambientScanlines, `translate3d(0, ${(-sy).toFixed(2)}px, 0)`);
+      }
+
+      // Section-level depth parallax glows
+      const vh = window.innerHeight || 900;
+      depthLayers.forEach((layer) => {
+        const depth = Number(layer.dataset.depth || 0.1) * damp;
+        const parent = layer.parentElement;
+        if (!parent || typeof parent.getBoundingClientRect !== 'function') return;
+        const rect = parent.getBoundingClientRect();
+        if (rect.bottom < -120 || rect.top > vh + 120) return;
+        const centerOffset = (rect.top + rect.height * 0.5) - vh * 0.5;
+        const shiftY = -centerOffset * depth;
+        setGpuTransform(layer, `translate3d(0, ${shiftY.toFixed(2)}px, 0)`);
+      });
+
+      // Energetic hero depth parallax while hero is near the viewport
+      if (scrollPos < 1200) {
+        if (heroStreaks) {
+          setGpuTransform(heroStreaks, `translate3d(${(scrollPos * 0.08 * damp).toFixed(2)}px, ${(scrollPos * 0.22 * damp).toFixed(2)}px, 0)`);
+        }
+        if (heroRibbon) {
+          setGpuTransform(heroRibbon, `translate3d(${(-scrollPos * 0.06 * damp).toFixed(2)}px, ${(scrollPos * 0.16 * damp).toFixed(2)}px, 0)`);
+        }
+      }
+    }
+
+    function tick() {
+      rafId = null;
+      if (document.hidden) return;
+
+      const delta = targetScroll - currentScroll;
+      if (Math.abs(delta) < 0.25 || reducedMotionQuery.matches) {
+        currentScroll = targetScroll;
+        applyTransforms(currentScroll);
+        return;
+      }
+
+      currentScroll += delta * 0.14;
+      applyTransforms(currentScroll);
+      rafId = window.requestAnimationFrame(tick);
+    }
+
+    function scheduleTick() {
+      targetScroll = window.scrollY || 0;
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    }
+
+    window.addEventListener('scroll', scheduleTick, { passive: true });
+    window.addEventListener('resize', scheduleTick, { passive: true });
+    window.addEventListener('orientationchange', scheduleTick, { passive: true });
+    applyTransforms(targetScroll);
+  }
+
+  /* ========================================================================
+     DUAL-ENGINE SCROLL REVEAL (INTERSECTION OBSERVER + SCROLL FALLBACK)
+     ======================================================================== */
+
+  function observeRevealElement(element, delayMs = 0) {
+    if (!element) return;
+    if (reducedMotionQuery.matches || !revealObserver) {
+      element.classList.add('is-revealed');
+      return;
+    }
+    const cappedDelay = Math.min(200, Math.max(0, Number(delayMs) || 0));
+    element.style.transitionDelay = `${cappedDelay}ms`;
+    revealObserver.observe(element);
+  }
+
+  function initRevealObserver() {
+    if (reducedMotionQuery.matches || typeof window.IntersectionObserver !== 'function') {
+      $$('[data-reveal]').forEach((el) => el.classList.add('is-revealed'));
+      return;
+    }
+
+    document.documentElement.classList.add('motion-ready');
+    revealObserver = new window.IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-revealed');
+            revealObserver.unobserve(entry.target);
+          }
+        });
+      },
+      {
+        threshold: 0.05,
+        rootMargin: '0px 0px -15px 0px',
+      },
+    );
+
+    $$('[data-reveal]').forEach((el) => {
+      observeRevealElement(el, Number(el.dataset.revealDelay || 0));
+    });
+
+    // Safety sweep after layout settles so nothing can ever stay invisible on mobile browsers
+    sweepVisibleReveals();
+    setTimeout(sweepVisibleReveals, 550);
+  }
+
+  /* ========================================================================
+     HYPE MICRO-INTERACTIONS (MAGNETIC CTA, 3D TILT, SHIMMER & ROLL-UP)
+     ======================================================================== */
+
+  const numberTrackers = new Map();
+  const numberAnimFrames = new Map();
+
+  function animateMetricValue(selector, targetValue, formatterFn, emptyText = null) {
+    const el = $(selector);
+    if (!el) return;
+
+    if (numberAnimFrames.has(selector) && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(numberAnimFrames.get(selector));
+      numberAnimFrames.delete(selector);
+    }
+
+    if (emptyText !== null) {
+      numberTrackers.set(selector, 0);
+      el.textContent = emptyText;
+      el.classList.remove('is-pulsing');
+      return;
+    }
+
+    const nextNum = Number(targetValue) || 0;
+    const prevNum = numberTrackers.has(selector) ? numberTrackers.get(selector) : null;
+    numberTrackers.set(selector, nextNum);
+
+    const formattedFinal = formatterFn(nextNum);
+
+    if (reducedMotionQuery.matches || typeof window.requestAnimationFrame !== 'function' || prevNum === null) {
+      el.textContent = formattedFinal;
+      return;
+    }
+
+    if (Math.abs(nextNum - prevNum) < 0.005) {
+      el.textContent = formattedFinal;
+      return;
+    }
+
+    el.classList.add('is-pulsing');
+    const duration = 380;
+    const getNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+    const startTime = getNow();
+
+    const step = () => {
+      const elapsed = getNow() - startTime;
+      const t = Math.min(1, Math.max(0, elapsed / duration));
+      const eased = 1 - ((1 - t) ** 3);
+      const current = prevNum + (nextNum - prevNum) * eased;
+      el.textContent = t >= 1 ? formattedFinal : formatterFn(current);
+      if (t < 1) {
+        numberAnimFrames.set(selector, window.requestAnimationFrame(step));
+      } else {
+        numberAnimFrames.delete(selector);
+        setTimeout(() => el.classList.remove('is-pulsing'), 180);
+      }
+    };
+
+    numberAnimFrames.set(selector, window.requestAnimationFrame(step));
+  }
+
+  function initHypeInteractions() {
+    if (reducedMotionQuery.matches) return;
+
+    // Touch-tap luminous parity for Android & iOS Safari
+    $$('.team-card, .action-tile, .btn-primary').forEach((el) => {
+      const addTap = () => el.classList.add('is-tapped');
+      const removeTap = () => setTimeout(() => el.classList.remove('is-tapped'), 160);
+      el.addEventListener('pointerdown', addTap, { passive: true });
+      el.addEventListener('pointerup', removeTap, { passive: true });
+      el.addEventListener('pointercancel', removeTap, { passive: true });
+    });
+
+    const finePointer = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: fine)').matches
+      : true;
+    if (!finePointer) return;
+
+    // Magnetic pill CTAs
+    $$('[data-magnetic]').forEach((btn) => {
+      btn.addEventListener('pointermove', (event) => {
+        if (typeof btn.getBoundingClientRect !== 'function') return;
+        const rect = btn.getBoundingClientRect();
+        const relX = ((event.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 16;
+        const relY = ((event.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 12;
+        btn.style.setProperty('--mx', `${relX.toFixed(1)}px`);
+        btn.style.setProperty('--my', `${relY.toFixed(1)}px`);
+      });
+      btn.addEventListener('pointerleave', () => {
+        btn.style.setProperty('--mx', '0px');
+        btn.style.setProperty('--my', '0px');
+      });
+    });
+
+    // Interactive 3D tilt + glowing mint/violet spotlight on Core Team cards
+    $$('[data-tilt]').forEach((card) => {
+      card.addEventListener('pointermove', (event) => {
+        if (typeof card.getBoundingClientRect !== 'function') return;
+        const rect = card.getBoundingClientRect();
+        const px = (event.clientX - rect.left) / Math.max(1, rect.width);
+        const py = (event.clientY - rect.top) / Math.max(1, rect.height);
+        const rotY = (px - 0.5) * 12;
+        const rotX = (0.5 - py) * 10;
+        card.style.setProperty('--rx', `${rotX.toFixed(2)}deg`);
+        card.style.setProperty('--ry', `${rotY.toFixed(2)}deg`);
+        card.style.setProperty('--gx', `${(px * 100).toFixed(1)}%`);
+        card.style.setProperty('--gy', `${(py * 100).toFixed(1)}%`);
+      });
+      card.addEventListener('pointerleave', () => {
+        card.style.setProperty('--rx', '0deg');
+        card.style.setProperty('--ry', '0deg');
+      });
+    });
+
+    // Cursor-reactive shimmer hairline borders on metric, action, and team cards
+    $$('[data-shimmer]').forEach((card) => {
+      card.addEventListener('pointermove', (event) => {
+        if (typeof card.getBoundingClientRect !== 'function') return;
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--sx', `${(event.clientX - rect.left).toFixed(1)}px`);
+        card.style.setProperty('--sy', `${(event.clientY - rect.top).toFixed(1)}px`);
+      });
+    });
+  }
+
+  /* ========================================================================
+     LOCAL VAULT (localStorage) ENGINE FOR GITHUB PAGES
+     ======================================================================== */
+
+  function createMonthlySeedExpenses(ym, startId = 1) {
+    const [y, m] = ym.split('-');
+    const clampDay = (day) => {
+      const maxD = new Date(Number(y), Number(m), 0).getDate();
+      const todayD = ym === currentMonth() ? new Date().getDate() : maxD;
+      const d = Math.min(day, Math.max(1, todayD));
+      return `${ym}-${String(d).padStart(2, '0')}`;
+    };
+
+    const templates = [
+      {
+        title: 'Apartment rent & maintenance',
+        category: 'Housing',
+        amount: 21500,
+        expense_date: clampDay(2),
+        notes: 'Monthly lease autopay',
+      },
+      {
+        title: 'Weekly grocery & produce haul',
+        category: 'Food & drink',
+        amount: 4680,
+        expense_date: clampDay(4),
+        notes: 'Fresh vegetables, coffee beans, dairy',
+      },
+      {
+        title: 'Fiber broadband & electricity bill',
+        category: 'Utilities',
+        amount: 3290,
+        expense_date: clampDay(5),
+        notes: '300 Mbps fiber + utility statement',
+      },
+      {
+        title: 'Metro pass & cab commutes',
+        category: 'Transport',
+        amount: 2140,
+        expense_date: clampDay(6),
+        notes: 'Smart card recharge + airport ride',
+      },
+      {
+        title: 'Specialty coffee & team lunch',
+        category: 'Food & drink',
+        amount: 1640,
+        expense_date: clampDay(7),
+        notes: 'Roastery pour-over & bowls',
+      },
+      {
+        title: 'Gym membership & physio check',
+        category: 'Health',
+        amount: 1950,
+        expense_date: clampDay(8),
+        notes: 'Strength studio monthly pass',
+      },
+      {
+        title: 'USB-C hub & desk accessories',
+        category: 'Shopping',
+        amount: 1280,
+        expense_date: clampDay(9),
+        notes: 'Workspace cable management',
+      },
     ];
 
+    return templates.map((item, idx) => ({
+      id: startId + idx,
+      ...item,
+    }));
+  }
+
+  function createSeedData(ym) {
+    const expenses = createMonthlySeedExpenses(ym, 1);
     return {
-      version: 2,
-      currency: 'INR',
-      nextId: 400,
+      nextId: expenses.length + 1,
       budgets: {
-        '2026-12': DEFAULT_BUDGET,
-        '2026-11': DEFAULT_BUDGET,
-        '2026-10': DEFAULT_BUDGET,
+        [ym]: 65000,
       },
       expenses,
     };
   }
 
-  function writeVault(vault) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(vault));
-    } catch (_err) {
-      // Gracefully ignore restricted storage
-    }
-  }
-
   function readVault() {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw = window.localStorage.getItem(STORAGE_KEY) || window.localStorage.getItem(LEGACY_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.expenses) && parsed.budgets && typeof parsed.budgets === 'object') {
+          if (!window.localStorage.getItem(STORAGE_KEY)) {
+            writeVault(parsed);
+          }
           return parsed;
         }
       }
-      // Optional migration check from legacy Spendbook v1 if user had entries
-      for (let i = 0; i < LEGACY_KEYS.length; i += 1) {
-        const legacyRaw = window.localStorage.getItem(LEGACY_KEYS[i]);
-        if (legacyRaw) {
-          const parsed = JSON.parse(legacyRaw);
-          if (parsed && Array.isArray(parsed.expenses) && parsed.expenses.length > 0) {
-            const migrated = createStarterVault();
-            const existingIds = new Set(migrated.expenses.map((e) => e.id));
-            let nextId = migrated.nextId;
-            parsed.expenses.forEach((item) => {
-              const amount = round2(Number(item.amount || 0));
-              if (!Number.isFinite(amount) || amount <= 0) return;
-              const ym = String(item.expense_date || '').slice(0, 7);
-              if (ym === '2026-12' || ym === '2026-11' || ym === '2026-10') {
-                // Keep starter intact unless user already had custom data in this month
-                return;
-              }
-              const id = existingIds.has(Number(item.id)) ? (nextId += 1) : Number(item.id || (nextId += 1));
-              migrated.expenses.push({
-                id,
-                title: String(item.title || 'Expense').trim(),
-                category: normalizeCategory(item.category),
-                amount,
-                expense_date: String(item.expense_date || getTodayISO(DEFAULT_MONTH)),
-                notes: String(item.notes || '').trim(),
-              });
-            });
-            migrated.nextId = nextId + 1;
-            writeVault(migrated);
-            return migrated;
-          }
-        }
-      }
-    } catch (_err) {
-      // Fall back to fresh curated starter vault
+    } catch (_error) {
+      // Fallback gracefully if storage is restricted or malformed
+    }
+    const seed = createSeedData(monthInput.value || currentMonth());
+    writeVault(seed);
+    return seed;
+  }
+
+  function writeVault(vault) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(vault));
+    } catch (_error) {
+      // Ignore quota/private-mode errors gracefully
+    }
+  }
+
+  function computeLocalDashboard(ym) {
+    const vault = readVault();
+    const monthlyExpenses = vault.expenses
+      .filter((item) => String(item.expense_date || '').startsWith(ym))
+      .sort((a, b) => String(b.expense_date).localeCompare(String(a.expense_date)) || Number(b.id) - Number(a.id));
+
+    const budget = Number(vault.budgets[ym] ?? 0);
+    const totalSpent = round2(monthlyExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0));
+    const remaining = round2(budget - totalSpent);
+    const utilization = budget > 0 ? round2((totalSpent / budget) * 100) : 0;
+    const highest = monthlyExpenses.length
+      ? round2(Math.max(...monthlyExpenses.map((e) => Number(e.amount || 0))))
+      : 0;
+    const average = monthlyExpenses.length ? round2(totalSpent / monthlyExpenses.length) : 0;
+
+    let warningState = 'healthy';
+    if (budget > 0 && utilization >= 100) {
+      warningState = 'critical';
+    } else if (budget > 0 && utilization >= 80) {
+      warningState = 'warning';
     }
 
-    const starter = createStarterVault();
-    writeVault(starter);
-    return starter;
+    const catMap = new Map();
+    monthlyExpenses.forEach((item) => {
+      const cat = item.category || 'Other';
+      catMap.set(cat, round2((catMap.get(cat) || 0) + Number(item.amount || 0)));
+    });
+
+    const sortedCats = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]);
+
+    return {
+      summary: {
+        month: ym,
+        monthly_budget: budget,
+        total_expenditure: totalSpent,
+        remaining_balance: remaining,
+        budget_utilization: utilization,
+        highest_expense: highest,
+        average_expense: average,
+        expense_count: monthlyExpenses.length,
+        warning_state: warningState,
+      },
+      budget,
+      expenses: monthlyExpenses,
+      categoryLabels: sortedCats.map(([label]) => label),
+      categoryValues: sortedCats.map(([, val]) => val),
+    };
   }
 
   /* ========================================================================
-     SEAMLESS FLASK API DETECTION (ONLY WHEN SERVED BY LIVE FLASK BACKEND)
+     FLASK API CLIENT (USED WHEN SERVED BY FLASK)
      ======================================================================== */
+
   async function apiRequest(path, options = {}) {
     const headers = {
       'Content-Type': 'application/json',
       ...(options.headers || {}),
     };
+
     const method = (options.method || 'GET').toUpperCase();
     if (state.csrfToken && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) {
       headers['X-CSRF-Token'] = state.csrfToken;
     }
+
     const response = await fetch(path, {
       credentials: 'same-origin',
       ...options,
       headers,
     });
+
     const contentType = response.headers.get('content-type') || '';
-    const payload = contentType.includes('application/json') ? await response.json().catch(() => null) : null;
+    let payload = null;
+    if (contentType.includes('application/json')) {
+      try {
+        payload = await response.json();
+      } catch (_error) {
+        payload = null;
+      }
+    }
+
     if (!response.ok) {
       const err = new Error(payload?.error || `HTTP ${response.status}`);
       err.status = response.status;
       throw err;
     }
+
     return payload;
   }
 
   async function detectRuntimeMode() {
-    const isStatic = window.location.protocol === 'file:'
+    const isStaticHost = window.location.protocol === 'file:'
       || window.location.hostname.endsWith('.github.io');
 
-    if (!isStatic && typeof window.fetch === 'function') {
+    if (!isStaticHost) {
       try {
-        const session = await apiRequest('/api/session');
-        if (session && typeof session === 'object' && 'csrf_token' in session) {
+        const sessionData = await apiRequest('/api/session');
+        if (sessionData && typeof sessionData === 'object' && 'csrf_token' in sessionData) {
           state.mode = 'api';
-          state.csrfToken = String(session.csrf_token || '');
-          const statusText = $('#vault-status-text');
-          if (statusText) statusText.textContent = 'FLASK API';
+          state.csrfToken = String(sessionData.csrf_token || '');
+          state.authEnabled = Boolean(sessionData.auth_enabled);
+          $$('.sign-out').forEach((btn) => {
+            btn.hidden = !state.authEnabled;
+          });
+          if (resetDemoBtn) resetDemoBtn.hidden = true;
+          if (clearMonthBtn) clearMonthBtn.hidden = true;
           return;
         }
-      } catch (_err) {
-        // Offline or static preview -> seamlessly run Self-Contained Local Vault
+      } catch (_error) {
+        // Offline or static server -> seamlessly use localStorage vault
       }
     }
 
     state.mode = 'local';
-    const statusText = $('#vault-status-text');
-    if (statusText) statusText.textContent = 'LOCAL VAULT';
+    state.authEnabled = false;
+    $$('.sign-out').forEach((btn) => {
+      btn.hidden = true;
+    });
+    if (resetDemoBtn) resetDemoBtn.hidden = false;
+    if (clearMonthBtn) clearMonthBtn.hidden = false;
   }
 
   /* ========================================================================
-     DATA QUERIES & MUTATIONS
+     DATA OPERATIONS (UNIFIED API + LOCALSTORAGE)
      ======================================================================== */
-  async function loadDashboard(triggerChartReplay = false) {
-    const ym = state.activeMonth;
 
-    if (state.mode === 'api' && ym !== 'all') {
-      try {
-        const [budgetRes, expensesRes] = await Promise.all([
-          apiRequest(`/api/budget?month=${encodeURIComponent(ym)}`),
-          apiRequest(`/api/expenses?month=${encodeURIComponent(ym)}`),
-        ]);
-        state.budget = Number(budgetRes?.amount || DEFAULT_BUDGET);
-        state.expenses = (Array.isArray(expensesRes?.items) ? expensesRes.items : []).map((e) => ({
-          id: e.id,
-          title: String(e.title || ''),
-          category: normalizeCategory(e.category),
-          amount: round2(Number(e.amount || 0)),
-          expense_date: String(e.expense_date || ''),
-          notes: String(e.notes || ''),
-        }));
-        state.allExpenses = [...state.expenses];
-      } catch (_err) {
-        state.mode = 'local';
-        const statusText = $('#vault-status-text');
-        if (statusText) statusText.textContent = 'LOCAL VAULT';
-      }
+  async function loadDashboard() {
+    const ym = monthInput.value || currentMonth();
+    setWorkspaceError('');
+    state.pendingDeleteId = null;
+
+    if (state.mode === 'api') {
+      setSyncBadge('SYNCING', 'idle');
+      const [summary, budget, expenses, category] = await Promise.all([
+        apiRequest(`/api/summary?month=${encodeURIComponent(ym)}`),
+        apiRequest(`/api/budget?month=${encodeURIComponent(ym)}`),
+        apiRequest(`/api/expenses?month=${encodeURIComponent(ym)}`),
+        apiRequest(`/api/charts/category?month=${encodeURIComponent(ym)}`),
+      ]);
+      state.summary = summary;
+      state.budget = Number(budget.amount || 0);
+      state.expenses = Array.isArray(expenses.items) ? expenses.items : [];
+      state.categoryLabels = Array.isArray(category.labels) ? category.labels : [];
+      state.categoryValues = Array.isArray(category.values) ? category.values : [];
+      setSyncBadge('FLASK API', 'ok');
+    } else {
+      const local = computeLocalDashboard(ym);
+      state.summary = local.summary;
+      state.budget = local.budget;
+      state.expenses = local.expenses;
+      state.categoryLabels = local.categoryLabels;
+      state.categoryValues = local.categoryValues;
+      setSyncBadge('LOCAL VAULT', 'ok');
     }
 
-    if (state.mode === 'local' || ym === 'all') {
-      const vault = readVault();
-      state.allExpenses = [...vault.expenses];
-      if (ym === 'all') {
-        const monthKeys = Object.keys(vault.budgets || {});
-        const sumBudgets = monthKeys.reduce((acc, k) => acc + Number(vault.budgets[k] || 0), 0);
-        state.budget = sumBudgets > 0 ? round2(sumBudgets) : DEFAULT_BUDGET * 3;
-        state.expenses = [...vault.expenses];
-      } else {
-        state.budget = Number(vault.budgets[ym] ?? DEFAULT_BUDGET);
-        state.expenses = vault.expenses.filter((item) => String(item.expense_date || '').startsWith(ym));
-      }
-    }
-
+    const wasReady = state.ready;
     state.ready = true;
-    renderAll(triggerChartReplay);
+    renderAll(wasReady);
   }
 
-  async function saveExpense(id, payload) {
-    const cleanPayload = {
-      title: String(payload.title || '').trim(),
-      category: normalizeCategory(payload.category),
-      amount: round2(Number(payload.amount || 0)),
-      expense_date: String(payload.expense_date || getTodayISO(state.activeMonth)),
-      notes: String(payload.notes || '').trim(),
-    };
-
+  async function saveExpenseRecord(id, payload) {
     if (state.mode === 'api') {
       await apiRequest(id ? `/api/expenses/${id}` : '/api/expenses', {
         method: id ? 'PUT' : 'POST',
-        body: JSON.stringify(cleanPayload),
+        body: JSON.stringify(payload),
       });
+      return;
+    }
+
+    const vault = readVault();
+    const numericAmount = round2(Number(payload.amount));
+    if (id) {
+      const idx = vault.expenses.findIndex((item) => String(item.id) === String(id));
+      if (idx !== -1) {
+        vault.expenses[idx] = {
+          ...vault.expenses[idx],
+          title: payload.title,
+          category: payload.category,
+          amount: numericAmount,
+          expense_date: payload.expense_date,
+          notes: payload.notes,
+        };
+      }
     } else {
-      const vault = readVault();
-      if (id) {
-        const idx = vault.expenses.findIndex((item) => String(item.id) === String(id));
-        if (idx !== -1) {
-          vault.expenses[idx] = { ...vault.expenses[idx], ...cleanPayload };
-        }
-      } else {
-        const nextId = Number(vault.nextId || 400);
-        vault.nextId = nextId + 1;
-        vault.expenses.unshift({ id: nextId, ...cleanPayload });
-      }
-      const txMonth = cleanPayload.expense_date.slice(0, 7);
-      if (txMonth && vault.budgets[txMonth] == null) {
-        vault.budgets[txMonth] = DEFAULT_BUDGET;
-      }
-      writeVault(vault);
+      const maxExisting = vault.expenses.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0);
+      const nextId = Math.max(Number(vault.nextId || 1), maxExisting + 1);
+      vault.nextId = nextId + 1;
+      vault.expenses.push({
+        id: nextId,
+        title: payload.title,
+        category: payload.category,
+        amount: numericAmount,
+        expense_date: payload.expense_date,
+        notes: payload.notes,
+      });
     }
-
-    // Ensure the active month shows the newly logged transaction if user logged into another tracked month
-    const txYm = cleanPayload.expense_date.slice(0, 7);
-    if (state.activeMonth !== 'all' && txYm && txYm !== state.activeMonth && MONTH_LABELS[txYm]) {
-      state.activeMonth = txYm;
-      const monthSel = $('#month-select');
-      if (monthSel) monthSel.value = txYm;
-    }
-
-    behavioralState.selectedMode = 'auto';
-    await loadDashboard(true);
+    writeVault(vault);
   }
 
-  async function deleteExpense(id) {
-    const target = state.expenses.find((item) => String(item.id) === String(id));
-    if (!target) return;
-
+  async function deleteExpenseRecord(id) {
     if (state.mode === 'api') {
       await apiRequest(`/api/expenses/${id}`, { method: 'DELETE' });
-    } else {
-      const vault = readVault();
-      vault.expenses = vault.expenses.filter((item) => String(item.id) !== String(id));
-      writeVault(vault);
+      return;
     }
 
-    state.lastDeleted = { ...target };
-    behavioralState.selectedMode = 'auto';
-    await loadDashboard(true);
-
-    showToast(`Deleted "${shortenLabel(target.title, 26)}"`, 'coral', {
-      undoLabel: 'Undo',
-      onUndo: async () => {
-        if (!state.lastDeleted) return;
-        const restoreItem = { ...state.lastDeleted };
-        state.lastDeleted = null;
-        await saveExpense(null, restoreItem);
-        showToast('Transaction restored', 'mint');
-      },
-    });
+    const vault = readVault();
+    vault.expenses = vault.expenses.filter((item) => String(item.id) !== String(id));
+    writeVault(vault);
   }
 
-  async function saveBudgetCap(amount) {
-    const clean = round2(Number(amount));
-    if (!Number.isFinite(clean) || clean < 100 || clean > MAX_AMOUNT) {
-      throw new Error('Enter a valid monthly budget between ₹100 and ₹10Cr.');
-    }
-
-    const targetMonth = state.activeMonth === 'all' ? DEFAULT_MONTH : state.activeMonth;
+  async function saveBudgetRecord(ym, amount) {
     if (state.mode === 'api') {
       await apiRequest('/api/budget', {
         method: 'POST',
-        body: JSON.stringify({ month: targetMonth, amount: clean }),
+        body: JSON.stringify({ month: ym, amount }),
       });
-    } else {
-      const vault = readVault();
-      if (state.activeMonth === 'all') {
-        const perMonth = round2(clean / 3);
-        ['2026-12', '2026-11', '2026-10'].forEach((m) => {
-          vault.budgets[m] = perMonth;
-        });
-      } else {
-        vault.budgets[targetMonth] = clean;
-      }
-      writeVault(vault);
-    }
-
-    await loadDashboard(true);
-  }
-
-  /* ========================================================================
-     500ms EASEOUTEXPO ANIMATED NUMBER COUNTERS
-     ======================================================================== */
-  const counterFrames = new Map();
-  const counterValues = new Map();
-
-  function animateCounter(selector, targetNumber, formatterFn) {
-    const el = $(selector);
-    if (!el) return;
-
-    const nextNum = Number.isFinite(Number(targetNumber)) ? Number(targetNumber) : 0;
-    const prevNum = counterValues.has(selector) ? counterValues.get(selector) : 0;
-    counterValues.set(selector, nextNum);
-
-    if (counterFrames.has(selector)) {
-      window.cancelAnimationFrame(counterFrames.get(selector));
-      counterFrames.delete(selector);
-    }
-
-    const finalText = formatterFn(nextNum);
-    if (reducedMotionQuery.matches || typeof window.requestAnimationFrame !== 'function' || Math.abs(nextNum - prevNum) < 0.005) {
-      el.textContent = finalText;
       return;
     }
 
-    const duration = 500;
-    const nowFn = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
-    const startTs = nowFn();
+    const vault = readVault();
+    vault.budgets[ym] = round2(Number(amount));
+    writeVault(vault);
+  }
 
-    const step = () => {
-      const elapsed = nowFn() - startTs;
-      const t = clamp(elapsed / duration, 0, 1);
-      const val = lerp(prevNum, nextNum, easeOutExpo(t));
-      el.textContent = t >= 1 ? finalText : formatterFn(val);
-      if (t < 1) {
-        counterFrames.set(selector, window.requestAnimationFrame(step));
-      } else {
-        counterFrames.delete(selector);
+  /* ========================================================================
+     FILTERING & SORTING
+     ======================================================================== */
+
+  function getFilteredExpenses() {
+    const query = state.searchQuery.trim().toLowerCase();
+    const activeCat = state.activeCategory;
+
+    const filtered = state.expenses.filter((item) => {
+      if (activeCat !== 'ALL' && item.category !== activeCat) {
+        return false;
       }
+      if (!query) return true;
+      return [item.title, item.category, item.notes, item.expense_date]
+        .some((field) => String(field || '').toLowerCase().includes(query));
+    });
+
+    return filtered.sort((a, b) => {
+      switch (state.sortBy) {
+        case 'amount-desc':
+          return Number(b.amount) - Number(a.amount);
+        case 'amount-asc':
+          return Number(a.amount) - Number(b.amount);
+        case 'title-asc':
+          return String(a.title).localeCompare(String(b.title));
+        case 'date-desc':
+        default:
+          return String(b.expense_date).localeCompare(String(a.expense_date)) || Number(b.id) - Number(a.id);
+      }
+    });
+  }
+
+  /* ========================================================================
+     RENDERING
+     ======================================================================== */
+
+  function renderMetricsAndInsight() {
+    const summary = state.summary || {
+      monthly_budget: 0,
+      total_expenditure: 0,
+      remaining_balance: 0,
+      budget_utilization: 0,
+      highest_expense: 0,
+      average_expense: 0,
+      expense_count: 0,
+      warning_state: 'healthy',
     };
 
-    counterFrames.set(selector, window.requestAnimationFrame(step));
-  }
+    const budget = Number(summary.monthly_budget || 0);
+    const spent = Number(summary.total_expenditure || 0);
+    const remaining = Number(summary.remaining_balance || 0);
+    const utilization = budget > 0 ? Number(summary.budget_utilization || ((spent / budget) * 100)) : 0;
+    const savingsRate = budget > 0 ? ((budget - spent) / budget) * 100 : 0;
+    const count = Number(summary.expense_count ?? state.expenses.length);
+    const ym = monthInput.value || currentMonth();
+    const remainingDays = daysRemainingInMonth(ym);
+    const safeDaily = remaining > 0 ? remaining / remainingDays : 0;
 
-  /* ========================================================================
-     RENDER: METRICS, RUNWAY & KPI CARDS
-     ======================================================================== */
-  function renderMetrics() {
-    const totalSpent = round2(state.expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0));
-    const budget = round2(state.budget > 0 ? state.budget : DEFAULT_BUDGET);
-    const remaining = round2(budget - totalSpent);
-    const utilizedPct = budget > 0 ? round2((totalSpent / budget) * 100) : 0;
-    const remainingPct = clamp(round2(100 - utilizedPct), 0, 100);
-    const daysLeft = getDaysRemaining(state.activeMonth);
-    const dailyAllowance = remaining > 0 ? round2(remaining / daysLeft) : 0;
-    const avgTx = state.expenses.length > 0 ? round2(totalSpent / state.expenses.length) : 0;
+    $('#active-month-badge').textContent = ym;
+    $('#hero-mode-label').textContent = state.mode === 'api'
+      ? 'SPENDBOOK // FLASK SQLITE LIVE SYNC'
+      : 'SPENDBOOK // SELF-CONTAINED LOCAL VAULT';
 
-    // Determine multi-stage runway color tier
-    let stage = 'safe';
-    let stageLabel = 'SAFE RUNWAY';
-    let balanceBadgeText = 'HEALTHY';
-    let balanceBadgeClass = 'kpi-badge-mint';
-    if (utilizedPct >= 90) {
-      stage = 'alert';
-      stageLabel = 'BUDGET ALERT';
-      balanceBadgeText = remaining < 0 ? 'OVER CAP' : 'CRITICAL';
-      balanceBadgeClass = 'kpi-badge-coral';
-    } else if (utilizedPct >= 65) {
-      stage = 'caution';
-      stageLabel = 'CAUTION THRESHOLD';
-      balanceBadgeText = 'WATCH PACE';
-      balanceBadgeClass = 'kpi-badge-amber';
-    }
+    animateMetricValue('#remaining-total', remaining, formatCompactCurrency);
+    $('#remaining-label').textContent = budget > 0
+      ? (remaining < 0 ? 'Over monthly budget' : `Safe runway: ${formatCurrency(safeDaily)}/day`)
+      : 'Set a monthly budget';
 
-    const runwayCard = $('#runway-card');
-    if (runwayCard) runwayCard.setAttribute('data-stage', stage);
+    animateMetricValue('#spent-total', spent, formatCompactCurrency);
+    $('#expense-count').textContent = `${count} ${count === 1 ? 'transaction' : 'transactions'} logged`;
 
-    const stageBadge = $('#runway-stage-badge');
-    if (stageBadge) stageBadge.textContent = stageLabel;
+    animateMetricValue('#savings-rate', savingsRate, (v) => `${v.toFixed(1)}%`, budget > 0 ? null : '—');
+    $('#budget-caption').textContent = `Budget cap: ${formatCurrency(budget)}`;
 
-    const periodChip = $('#metrics-period-chip');
-    if (periodChip) {
-      periodChip.textContent = (MONTH_LABELS[state.activeMonth] || state.activeMonth).toUpperCase();
-    }
+    const chip = $('#warning-state-chip');
+    const warnState = summary.warning_state || 'healthy';
+    chip.dataset.state = warnState;
+    chip.textContent = warnState === 'critical' ? 'OVER LIMIT' : (warnState === 'warning' ? 'ELEVATED' : 'HEALTHY');
 
-    const inlineLimit = $('#runway-limit-value');
-    if (inlineLimit) inlineLimit.textContent = formatINR(budget);
-
-    // Roll-up animated counters (500ms easeOutExpo)
-    animateCounter('#stat-budget-limit', budget, formatINR);
-    animateCounter('#stat-total-spent', totalSpent, formatINR);
-    animateCounter('#stat-remaining-runway', remaining, formatINR);
-    animateCounter('#stat-daily-allowance', dailyAllowance, formatINR);
-    animateCounter('#kpi-total-balance', remaining, formatINR);
-    animateCounter('#kpi-monthly-spend', totalSpent, formatINR);
-    animateCounter('#kpi-runway-pct', remainingPct, (v) => `${v.toFixed(1)}%`);
-
-    const remEl = $('#stat-remaining-runway');
-    if (remEl) {
-      remEl.classList.toggle('stat-accent-coral', remaining < 0);
-      remEl.classList.toggle('stat-accent-mint', remaining >= 0 && stage === 'safe');
-    }
-
-    const balEl = $('#kpi-total-balance');
-    if (balEl) {
-      balEl.classList.toggle('stat-accent-coral', remaining < 0);
-    }
-
-    const daysEl = $('#stat-days-left');
-    if (daysEl) {
-      daysEl.textContent = state.activeMonth === 'all'
-        ? '30-day rolling pace'
-        : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} remaining`;
-    }
-
-    const pctLabel = $('#runway-pct-label');
-    if (pctLabel) pctLabel.textContent = `${utilizedPct.toFixed(1)}% UTILIZED`;
-
-    const barFill = $('#runway-fill');
-    const barTrack = $('#runway-progressbar');
-    const barWidth = clamp(utilizedPct, 0, 100);
-    if (barFill) barFill.style.width = `${barWidth.toFixed(2)}%`;
-    if (barTrack) barTrack.setAttribute('aria-valuenow', String(Math.round(barWidth)));
-
-    // KPI badges & sublines
-    const balBadge = $('#kpi-balance-badge');
-    if (balBadge) {
-      balBadge.textContent = balanceBadgeText;
-      balBadge.className = `kpi-badge mono-num ${balanceBadgeClass}`;
-    }
-
-    const txBadge = $('#kpi-tx-count');
-    if (txBadge) {
-      const n = state.expenses.length;
-      txBadge.textContent = `${String(n).padStart(2, '0')} ${n === 1 ? 'TXN' : 'TXNS'}`;
-    }
-
-    const spendSub = $('#kpi-spend-sub');
-    if (spendSub) spendSub.textContent = `Avg ${formatINR(avgTx)} per transaction`;
-
-    // Highest spending category
-    const catTotals = new Map();
-    state.expenses.forEach((e) => {
-      catTotals.set(e.category, round2((catTotals.get(e.category) || 0) + Number(e.amount || 0)));
-    });
-    const topEntry = Array.from(catTotals.entries()).sort((a, b) => b[1] - a[1])[0];
-    const topCatBadge = $('#kpi-top-cat');
-    const runwaySub = $('#kpi-runway-sub');
-    if (topEntry && totalSpent > 0) {
-      const share = ((topEntry[1] / totalSpent) * 100).toFixed(0);
-      if (topCatBadge) topCatBadge.textContent = `TOP: ${topEntry[0].toUpperCase()}`;
-      if (runwaySub) runwaySub.textContent = `${topEntry[0]} leads at ${formatINR(topEntry[1])} (${share}% of spend)`;
+    const topNameEl = $('#top-category-name');
+    const topSubEl = $('#top-category-sub');
+    if (state.categoryLabels.length > 0 && state.categoryValues[0] > 0) {
+      const topCat = state.categoryLabels[0];
+      const topVal = Number(state.categoryValues[0] || 0);
+      const topPct = spent > 0 ? (topVal / spent) * 100 : 0;
+      topNameEl.textContent = topCat;
+      topSubEl.textContent = `${formatCurrency(topVal)} · ${topPct.toFixed(0)}% of spend`;
     } else {
-      if (topCatBadge) topCatBadge.textContent = 'TOP: —';
-      if (runwaySub) runwaySub.textContent = 'No transactions recorded yet';
+      topNameEl.textContent = '—';
+      topSubEl.textContent = 'No spend logged yet';
     }
-  }
 
-  /* ========================================================================
-     RENDER: FILTERABLE & SORTABLE TRANSACTION LEDGER
-     ======================================================================== */
-  function getFilteredExpenses() {
-    const q = state.searchQuery.trim().toLowerCase();
-    const list = state.expenses.filter((item) => {
-      if (state.activeCategory !== 'All' && item.category !== state.activeCategory) return false;
-      if (q) {
-        const hay = `${item.title} ${item.notes || ''} ${item.category}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    const capped = Math.min(100, Math.max(0, utilization));
+    const fill = $('#progress-fill');
+    const track = $('.progress-track');
+    fill.style.width = `${capped}%`;
+    fill.classList.toggle('warning', utilization >= 80 && utilization < 100);
+    fill.classList.toggle('over-budget', utilization >= 100);
+    track.setAttribute('aria-valuenow', String(Math.round(capped)));
+    $('#budget-total-inline').textContent = `BUDGET ${formatCurrency(budget)}`;
+    $('#progress-percent').textContent = budget > 0 ? `${utilization.toFixed(1)}%` : 'NO CAP';
+    $('#progress-description').textContent = budget > 0
+      ? `${formatCurrency(spent)} spent of ${formatCurrency(budget)} monthly allocation`
+      : 'Configure a monthly budget in the planner to activate runway telemetry.';
 
-    if (state.sortBy === 'highest') {
-      list.sort((a, b) => Number(b.amount) - Number(a.amount) || String(b.expense_date).localeCompare(String(a.expense_date)));
-    } else if (state.sortBy === 'lowest') {
-      list.sort((a, b) => Number(a.amount) - Number(b.amount) || String(b.expense_date).localeCompare(String(a.expense_date)));
+    const circumference = 289.02;
+    const arc = $('#insight-ring-arc');
+    if (arc) {
+      const offset = circumference - (capped / 100) * circumference;
+      arc.setAttribute('stroke-dashoffset', offset.toFixed(2));
+    }
+    animateMetricValue('#insight-percent', utilization, (v) => `${Math.round(v)}%`, budget > 0 ? null : '—');
+    $('#insight-kicker').textContent = `LIVE INSIGHT // ${ym}`;
+
+    if (budget <= 0) {
+      $('#insight-title').textContent = 'Activate budget telemetry';
+      $('#insight-copy').textContent = 'Set a monthly rupee cap to compute live savings rate and daily allowance.';
+    } else if (remaining < 0) {
+      $('#insight-title').textContent = 'Monthly cap exceeded';
+      $('#insight-copy').textContent = `You are ${formatCurrency(Math.abs(remaining))} above target. Audit your top category to rebalance.`;
+    } else if (utilization >= 80) {
+      $('#insight-title').textContent = 'Approaching monthly limit';
+      $('#insight-copy').textContent = `${formatCurrency(remaining)} left across ${remainingDays} days — pace at ${formatCurrency(safeDaily)}/day.`;
     } else {
-      list.sort((a, b) => String(b.expense_date).localeCompare(String(a.expense_date)) || Number(b.id) - Number(a.id));
+      $('#insight-title').textContent = 'Healthy monthly runway';
+      $('#insight-copy').textContent = `${formatCurrency(remaining)} remaining across ${remainingDays} days — ${formatCurrency(safeDaily)}/day safe spend.`;
     }
 
-    return list;
+    const highest = summary.highest_expense ?? (state.expenses.length ? Math.max(...state.expenses.map((e) => Number(e.amount || 0))) : 0);
+    const avg = summary.average_expense ?? (state.expenses.length ? spent / state.expenses.length : 0);
+    $('#avg-expense').textContent = formatCurrency(avg);
+    $('#max-expense').textContent = formatCurrency(highest);
+    $('#daily-runway').textContent = budget > 0 ? `${formatCurrency(safeDaily)}/day` : '—';
+
+    $('#storage-engine-badge').textContent = state.mode === 'api' ? 'SQLITE // FLASK' : 'LOCALSTORAGE';
+
+    if (clearMonthBtn && state.mode === 'local') {
+      clearMonthBtn.hidden = state.expenses.length === 0;
+    }
   }
 
-  function renderCategoryFilterPills() {
-    const bar = $('#category-pills-bar');
-    if (!bar) return;
+  function renderCategoryRail() {
+    const rail = $('#category-rail-list');
+    rail.replaceChildren();
 
-    const counts = { All: state.expenses.length };
-    CATEGORIES.forEach((cat) => { counts[cat] = 0; });
+    const counts = new Map();
     state.expenses.forEach((item) => {
-      const c = CATEGORIES.includes(item.category) ? item.category : 'Other';
-      counts[c] = (counts[c] || 0) + 1;
+      counts.set(item.category, (counts.get(item.category) || 0) + 1);
     });
 
-    bar.replaceChildren();
-    ['All', ...CATEGORIES].forEach((cat) => {
+    const dynamicCats = Array.from(new Set([...DEFAULT_CATEGORIES, ...Array.from(counts.keys())]))
+      .filter((cat) => counts.has(cat) || DEFAULT_CATEGORIES.includes(cat));
+
+    const entries = [['ALL', state.expenses.length], ...dynamicCats.map((cat) => [cat, counts.get(cat) || 0])];
+
+    if (state.activeCategory !== 'ALL' && !dynamicCats.includes(state.activeCategory)) {
+      state.activeCategory = 'ALL';
+    }
+
+    entries.forEach(([label, count]) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `cat-filter-pill${state.activeCategory === cat ? ' is-active' : ''}`;
-      btn.dataset.filterCat = cat;
-      btn.setAttribute('aria-pressed', String(state.activeCategory === cat));
+      btn.setAttribute('role', 'tab');
+      btn.className = 'rail-filter-btn';
+      btn.setAttribute('aria-selected', String(state.activeCategory === label));
+      if (state.activeCategory === label) {
+        btn.classList.add('active');
+      }
 
       const nameSpan = document.createElement('span');
-      nameSpan.textContent = cat;
+      nameSpan.textContent = label;
+
       const countSpan = document.createElement('span');
-      countSpan.className = 'cat-filter-count';
-      countSpan.textContent = String(counts[cat] || 0);
+      countSpan.className = 'rail-filter-count';
+      countSpan.textContent = String(count).padStart(2, '0');
 
       btn.append(nameSpan, countSpan);
       btn.addEventListener('click', () => {
-        state.activeCategory = cat;
-        renderLedger();
-        renderComboChart(true);
+        state.activeCategory = label;
+        state.pendingDeleteId = null;
+        renderCategoryRail();
+        renderExpenseList();
       });
-      bar.appendChild(btn);
+
+      rail.append(btn);
     });
   }
 
-  function createIconSvg(kind) {
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('width', '15');
-    svg.setAttribute('height', '15');
-    svg.setAttribute('viewBox', '0 0 20 20');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('aria-hidden', 'true');
+  function renderExpenseList(skipCombo = false) {
+    const container = $('#expense-list');
+    container.replaceChildren();
 
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('stroke', 'currentColor');
-    path.setAttribute('stroke-width', '1.6');
-    path.setAttribute('stroke-linecap', 'round');
-    path.setAttribute('stroke-linejoin', 'round');
+    const filtered = getFilteredExpenses();
+    const visibleTotal = filtered.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    animateMetricValue('#filtered-subtotal', visibleTotal, formatCurrency);
 
-    if (kind === 'edit') {
-      path.setAttribute('d', 'M13.8 3.2a1.8 1.8 0 0 1 2.5 2.5L7.1 14.9 3.5 16l1.1-3.6 9.2-9.2Z');
-    } else {
-      path.setAttribute('d', 'M4.5 6h11M8 6V4.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V6m-6 0v9.5a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6');
-    }
-    svg.appendChild(path);
-    return svg;
-  }
-
-  function renderLedger() {
-    renderCategoryFilterPills();
-
-    const rows = getFilteredExpenses();
-    const tbody = $('#ledger-tbody');
-    const tableWrap = $('#ledger-table-wrap');
-    const emptyEl = $('#ledger-empty');
-    const clearFiltersBtn = $('#empty-clear-filters-btn');
-    const showingCount = $('#ledger-showing-count');
-    const filteredTotal = $('#ledger-filtered-total');
-
-    const filteredSum = round2(rows.reduce((sum, e) => sum + Number(e.amount || 0), 0));
-    if (showingCount) {
-      showingCount.textContent = `Showing ${rows.length} of ${state.expenses.length} transactions`;
-    }
-    if (filteredTotal) {
-      filteredTotal.textContent = `Filtered Sum: ${formatINR(filteredSum)}`;
+    const hasActiveFilter = state.activeCategory !== 'ALL' || Boolean(state.searchQuery.trim());
+    if (clearFiltersBtn) {
+      clearFiltersBtn.hidden = !hasActiveFilter;
     }
 
-    if (!tbody) return;
-    tbody.replaceChildren();
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
 
-    const hasActiveFilter = state.activeCategory !== 'All' || state.searchQuery.trim() !== '';
-    if (clearFiltersBtn) clearFiltersBtn.hidden = !hasActiveFilter;
+      const heading = document.createElement('strong');
+      heading.textContent = hasActiveFilter ? 'No matching transactions' : 'Ledger is clear for this month';
 
-    if (rows.length === 0) {
-      if (tableWrap) tableWrap.hidden = true;
-      if (emptyEl) emptyEl.hidden = false;
+      const desc = document.createElement('p');
+      desc.textContent = hasActiveFilter
+        ? 'Adjust your category filter or search query to inspect other entries.'
+        : 'Record your first rupee expense to populate live telemetry and breakdown metrics.';
+
+      const cta = document.createElement('button');
+      cta.type = 'button';
+      cta.className = 'btn-secondary-sm';
+      cta.textContent = hasActiveFilter ? 'Reset filters' : '+ Record first expense';
+      cta.addEventListener('click', () => {
+        if (hasActiveFilter) {
+          state.activeCategory = 'ALL';
+          state.searchQuery = '';
+          searchInput.value = '';
+          renderCategoryRail();
+          renderExpenseList();
+        } else {
+          openInlineExpenseForm();
+        }
+      });
+
+      empty.append(heading, desc, cta);
+      container.append(empty);
+      if (!skipCombo) renderComboChart(false);
       return;
     }
 
-    if (tableWrap) tableWrap.hidden = false;
-    if (emptyEl) emptyEl.hidden = true;
+    filtered.forEach((item, index) => {
+      const row = document.createElement('article');
+      row.className = 'expense-row';
+      row.setAttribute('data-reveal', '');
 
-    rows.forEach((item, index) => {
-      const tr = document.createElement('tr');
-      tr.className = 'ledger-row';
-      tr.style.animationDelay = `${Math.min(index * 28, 220)}ms`;
+      const idx = document.createElement('span');
+      idx.className = 'row-idx';
+      idx.textContent = String(index + 1).padStart(2, '0');
 
-      // Date cell
-      const tdDate = document.createElement('td');
-      tdDate.className = 'cell-date';
-      tdDate.textContent = formatDateDisplay(item.expense_date);
+      const main = document.createElement('div');
+      main.className = 'row-main';
 
-      // Description / Merchant cell
-      const tdMerchant = document.createElement('td');
-      tdMerchant.className = 'cell-merchant';
-      const titleSpan = document.createElement('span');
-      titleSpan.className = 'cell-merchant-title';
-      titleSpan.textContent = item.title;
-      tdMerchant.appendChild(titleSpan);
-      if (item.notes) {
-        const noteSpan = document.createElement('span');
-        noteSpan.className = 'cell-merchant-note';
-        noteSpan.textContent = item.notes;
-        tdMerchant.appendChild(noteSpan);
-      }
+      const title = document.createElement('span');
+      title.className = 'row-title';
+      title.textContent = item.title;
 
-      // Category cell
-      const tdCat = document.createElement('td');
-      tdCat.className = 'cell-category';
-      const pill = document.createElement('span');
-      pill.className = 'cat-pill';
-      pill.dataset.cat = item.category;
-      pill.textContent = item.category;
-      tdCat.appendChild(pill);
+      const meta = document.createElement('span');
+      meta.className = 'row-meta';
+      meta.textContent = item.notes
+        ? `${item.expense_date} · ${item.notes}`
+        : `${item.expense_date}`;
 
-      // Amount cell
-      const tdAmount = document.createElement('td');
-      tdAmount.className = 'col-amount cell-amount';
-      tdAmount.textContent = formatINR(item.amount);
+      main.append(title, meta);
 
-      // Actions cell
-      const tdActions = document.createElement('td');
-      tdActions.className = 'col-actions';
-      const actWrap = document.createElement('div');
-      actWrap.className = 'row-actions';
+      const amt = document.createElement('span');
+      amt.className = 'row-amount';
+      amt.textContent = formatCurrency(item.amount);
+
+      const catCell = document.createElement('div');
+      catCell.className = 'row-category-cell';
+
+      const dot = document.createElement('span');
+      dot.className = 'cat-dot';
+      dot.style.background = categoryColor(item.category, index);
+
+      const catTag = document.createElement('span');
+      catTag.className = 'row-category-tag';
+      catTag.textContent = item.category;
+
+      catCell.append(dot, catTag);
+
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
 
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'row-action-btn';
-      editBtn.title = `Edit ${item.title}`;
+      editBtn.textContent = 'Edit';
       editBtn.setAttribute('aria-label', `Edit ${item.title}`);
-      editBtn.appendChild(createIconSvg('edit'));
-      editBtn.addEventListener('click', () => openExpenseModal(item));
+      editBtn.addEventListener('click', () => openInlineExpenseForm(item));
 
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'row-action-btn btn-delete';
-      delBtn.title = `Delete ${item.title}`;
-      delBtn.setAttribute('aria-label', `Delete ${item.title}`);
-      delBtn.appendChild(createIconSvg('delete'));
-      delBtn.addEventListener('click', () => deleteExpense(item.id));
+      const isConfirming = String(state.pendingDeleteId) === String(item.id);
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = `row-action-btn delete${isConfirming ? ' confirming' : ''}`;
+      deleteBtn.textContent = isConfirming ? 'Sure?' : 'Del';
+      deleteBtn.setAttribute('aria-label', isConfirming ? `Confirm delete ${item.title}` : `Delete ${item.title}`);
+      deleteBtn.addEventListener('click', async () => {
+        if (String(state.pendingDeleteId) !== String(item.id)) {
+          state.pendingDeleteId = item.id;
+          clearTimeout(deleteConfirmTimer);
+          deleteConfirmTimer = setTimeout(() => {
+            if (String(state.pendingDeleteId) === String(item.id)) {
+              state.pendingDeleteId = null;
+              renderExpenseList();
+            }
+          }, 4000);
+          renderExpenseList();
+          return;
+        }
 
-      actWrap.append(editBtn, delBtn);
-      tdActions.appendChild(actWrap);
+        clearTimeout(deleteConfirmTimer);
+        state.pendingDeleteId = null;
+        try {
+          await deleteExpenseRecord(item.id);
+          announce('Transaction removed from ledger.');
+          await loadDashboard();
+        } catch (error) {
+          setWorkspaceError(error.message || 'Could not delete transaction.');
+        }
+      });
 
-      tr.append(tdDate, tdMerchant, tdCat, tdAmount, tdActions);
-      tbody.appendChild(tr);
+      actions.append(editBtn, deleteBtn);
+      row.append(idx, main, amt, catCell, actions);
+      container.append(row);
+      observeRevealElement(row, Math.min(180, index * 30));
+    });
+    sweepVisibleReveals();
+    if (!skipCombo) renderComboChart(false);
+  }
+
+  function renderBreakdown() {
+    const donut = $('#donut');
+    const donutTotal = $('#donut-total');
+    const barsContainer = $('#category-bars');
+    barsContainer.replaceChildren();
+
+    const pairs = state.categoryLabels
+      .map((label, idx) => ({
+        label,
+        value: Number(state.categoryValues[idx] || 0),
+        color: categoryColor(label, idx),
+      }))
+      .filter((entry) => entry.value > 0)
+      .sort((a, b) => b.value - a.value);
+
+    const total = pairs.reduce((sum, entry) => sum + entry.value, 0);
+    animateMetricValue('#donut-total', total, formatCompactCurrency);
+
+    if (total <= 0) {
+      donut.style.background = 'rgba(236, 228, 253, 0.08)';
+      const empty = document.createElement('p');
+      empty.className = 'editorial-note';
+      empty.textContent = 'Add expenses for this month to visualize category share.';
+      barsContainer.append(empty);
+      return;
+    }
+
+    let cursor = 0;
+    const stops = pairs.map((entry) => {
+      const start = cursor;
+      cursor += (entry.value / total) * 100;
+      return `${entry.color} ${start.toFixed(2)}% ${cursor.toFixed(2)}%`;
+    });
+
+    donut.style.background = `conic-gradient(${stops.join(', ')})`;
+
+    pairs.forEach((entry) => {
+      const share = (entry.value / total) * 100;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cat-bar-item';
+      btn.setAttribute('aria-label', `Filter ledger by ${entry.label}`);
+
+      const top = document.createElement('div');
+      top.className = 'cat-bar-top';
+
+      const name = document.createElement('span');
+      name.className = 'cat-bar-name';
+      const dot = document.createElement('span');
+      dot.className = 'cat-dot';
+      dot.style.background = entry.color;
+      name.append(dot, document.createTextNode(entry.label));
+
+      const amt = document.createElement('span');
+      amt.className = 'cat-bar-amt';
+      amt.textContent = `${formatCurrency(entry.value)} · ${share.toFixed(1)}%`;
+
+      top.append(name, amt);
+
+      const track = document.createElement('div');
+      track.className = 'cat-bar-track';
+
+      const fill = document.createElement('div');
+      fill.className = 'cat-bar-fill';
+      fill.style.width = `${Math.max(2, share)}%`;
+      fill.style.background = entry.color;
+      track.append(fill);
+
+      btn.append(top, track);
+      btn.addEventListener('click', () => {
+        state.activeCategory = state.activeCategory === entry.label ? 'ALL' : entry.label;
+        renderCategoryRail();
+        renderExpenseList();
+        $('#terminal')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      barsContainer.append(btn);
     });
   }
 
   /* ========================================================================
-     E1. INTERACTIVE COMBO EXPENSE CHART (CANVAS 2D, RETINA DPR, LEFT ~62%)
-     Electric Violet Gradient Bars (#8B5CF6) + Glowing Emerald Mint Spline (#10B981)
+     MOTION PROMPT #230: CANVAS 2D LIVE COMBO CHART (BAR + CUMULATIVE TREND)
      ======================================================================== */
-  const COMBO_DURATION = 2.2;
-  const comboState = {
-    mode: 'category',
-    u: COMBO_DURATION,
-    rafId: null,
-    activeIndex: -1,
-    hasEnteredView: false,
-    lastSignature: '',
-    series: {
-      CB: [],
-      CL: [],
-      labels: [],
-      fullLabels: [],
-      rawBars: [],
-      rawCum: [],
-      barCeiling: 0,
-      cumCeiling: 0,
-      peakAmount: 0,
-      peakLabel: '',
-      totalAmount: 0,
-    },
+
+  const COMBO_DURATION = 2.5;
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, x) => a + (b - a) * x;
+  const P = (t, a, b) => clamp((t - a) / (b - a));
+  const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+  const easeOutBack = (x) => {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
   };
 
   function rr(k, x, y, w, h, r) {
@@ -904,7 +1283,7 @@
     k.closePath();
   }
 
-  function seg(k, x0, y0, x1, y1, col, lw = 1.5) {
+  function seg(k, x0, y0, x1, y1, col, lw = 2.5) {
     k.strokeStyle = col;
     k.lineWidth = lw;
     k.lineCap = 'round';
@@ -922,12 +1301,201 @@
     k.fill();
   }
 
+  function formatAxisRupee(value) {
+    const num = Number(value || 0);
+    if (!Number.isFinite(num) || num <= 0) return '₹0';
+    if (num >= 10000000) return `₹${(num / 10000000).toFixed(1)}Cr`;
+    if (num >= 100000) return `₹${(num / 100000).toFixed(1)}L`;
+    if (num >= 1000) return `₹${(num / 1000).toFixed(num >= 10000 ? 0 : 1)}k`;
+    return `₹${Math.round(num)}`;
+  }
+
+  function shortenSlotLabel(text, maxLen = 8) {
+    const clean = String(text || '').trim();
+    if (!clean) return '—';
+    if (clean.length <= maxLen) return clean;
+    return `${clean.slice(0, Math.max(1, maxLen - 1))}…`;
+  }
+
+  // CB = bar % heights from expenses, CL = cumulative/trend % heights
+  function combo(k, w, h, u, CB, CL, meta = {}) {
+    k.clearRect(0, 0, w, h);
+    const light = isLightTheme();
+    const gridCol = light ? 'rgba(13, 12, 17, 0.12)' : 'rgba(236, 228, 253, 0.12)';
+    const axisCol = light ? 'rgba(13, 12, 17, 0.28)' : 'rgba(236, 228, 253, 0.25)';
+    const mintCol = light ? '#0bb874' : '#14f195';
+    const mintGlow = light ? 'rgba(11, 184, 116, 0.22)' : 'rgba(20, 241, 149, 0.2)';
+    const mintHover = light ? 'rgba(11, 184, 116, 0.26)' : 'rgba(20, 241, 149, 0.24)';
+    const barFill = light ? 'rgba(124, 42, 232, 0.62)' : 'rgba(153, 69, 255, 0.55)';
+    const barHover = light ? 'rgba(124, 42, 232, 0.86)' : 'rgba(153, 69, 255, 0.78)';
+    const barStroke = light ? 'rgba(124, 42, 232, 0.75)' : 'rgba(171, 102, 255, 0.52)';
+    const barHoverStroke = light ? '#0d0c11' : 'rgba(223, 205, 245, 0.82)';
+    const dotCore = light ? '#ffffff' : '#0d0c11';
+    const labelMuted = light ? 'rgba(75, 72, 89, 0.86)' : 'rgba(171, 171, 186, 0.78)';
+    const labelActive = light ? '#0d0c11' : '#ffffff';
+    const colHighlight = light ? 'rgba(124, 42, 232, 0.06)' : 'rgba(236, 228, 253, 0.045)';
+
+    const isNarrow = w < 520;
+    const floor = h - 32;
+    const top = 22;
+    const sc = (floor - top) / 100;
+    const x0 = isNarrow ? 48 : 64;
+    const x1 = w - (isNarrow ? 48 : 64);
+
+    // Grid lines
+    for (let i = 1; i <= 3; i += 1) {
+      const y = lerp(floor, top, i / 3.4);
+      seg(k, x0 + 4, y, x1 - 4, y, gridCol, 1.5);
+    }
+
+    // Left Y-axis, Right mint Y-axis, Bottom baseline
+    seg(k, x0, top, x0, floor, axisCol, 2);
+    seg(k, x1, top, x1, floor, mintCol, 2);
+    seg(k, x0, floor, x1, floor, axisCol, 2);
+
+    const fontSize = isNarrow ? 9 : 10;
+    const barCeiling = Number(meta.barCeiling || 0);
+    const cumCeiling = Number(meta.cumCeiling || 0);
+
+    for (let i = 0; i <= 4; i += 1) {
+      const y = lerp(floor, top, i / 4);
+      seg(k, x0 - 7, y, x0, y, axisCol, 2);
+      seg(k, x1, y, x1 + 7, y, mintCol, 2);
+
+      if (i === 0 || i === 2 || i === 4) {
+        const frac = i / 4;
+        k.font = `500 ${fontSize}px "IBM Plex Mono", monospace`;
+        k.textBaseline = 'middle';
+        if (barCeiling > 0) {
+          k.fillStyle = labelMuted;
+          k.textAlign = 'right';
+          k.fillText(formatAxisRupee(barCeiling * frac), x0 - 11, y);
+        }
+        if (cumCeiling > 0) {
+          k.fillStyle = light ? '#089e62' : 'rgba(20, 241, 149, 0.82)';
+          k.textAlign = 'left';
+          k.fillText(formatAxisRupee(cumCeiling * frac), x1 + 11, y);
+        }
+      }
+    }
+
+    if (!CB.length) return;
+
+    const slot = (x1 - x0) / CB.length;
+    const bw = Math.min(36, Math.max(10, slot * 0.55));
+    const activeIndex = Number.isInteger(meta.activeIndex) ? meta.activeIndex : -1;
+    const barStep = CB.length > 1 ? Math.min(0.1, 0.68 / (CB.length - 1)) : 0;
+    const dotStep = CL.length > 1 ? Math.min(0.14, 0.85 / (CL.length - 1)) : 0;
+
+    // Subtle hovered column highlight
+    if (activeIndex >= 0 && activeIndex < CB.length) {
+      const colX = x0 + slot * activeIndex;
+      k.fillStyle = colHighlight;
+      k.fillRect(colX + 2, top, Math.max(0, slot - 4), floor - top);
+    }
+
+    // Translucent violet bars
+    CB.forEach((v, i) => {
+      const t0 = 0.2 + i * barStep;
+      const p = easeOut(P(u, t0, t0 + 0.36));
+      if (p <= 0) return;
+      const hh = Math.max(2, v * sc * p);
+      const bx = x0 + slot * (i + 0.5) - bw / 2;
+      const isHovered = i === activeIndex;
+      rr(k, bx, floor - hh, bw, hh, 4);
+      k.fillStyle = isHovered ? barHover : barFill;
+      k.fill();
+      k.strokeStyle = isHovered ? barHoverStroke : barStroke;
+      k.lineWidth = 1;
+      k.stroke();
+    });
+
+    // Electric mint cumulative trend line
+    const pts = CL.map((v, i) => [x0 + slot * (i + 0.5), floor - v * sc]);
+    if (pts.length > 1) {
+      const pl = P(u, 0.9, 1.7) * (pts.length - 1);
+      if (pl > 0) {
+        const drawTrendPath = () => {
+          k.beginPath();
+          k.moveTo(pts[0][0], pts[0][1]);
+          const n = Math.floor(pl);
+          for (let i = 1; i <= n; i += 1) {
+            k.lineTo(pts[i][0], pts[i][1]);
+          }
+          if (n < pts.length - 1) {
+            const f = pl - n;
+            k.lineTo(lerp(pts[n][0], pts[n + 1][0], f), lerp(pts[n][1], pts[n + 1][1], f));
+          }
+          k.stroke();
+        };
+
+        k.lineJoin = 'round';
+        k.lineCap = 'round';
+        k.strokeStyle = mintGlow;
+        k.lineWidth = 7;
+        drawTrendPath();
+
+        k.strokeStyle = mintCol;
+        k.lineWidth = 3;
+        drawTrendPath();
+      }
+    }
+
+    // Mint ring dots with hollow cores
+    pts.forEach(([x, y], i) => {
+      const s = easeOutBack(P(u, 0.85 + i * dotStep, 1.05 + i * dotStep));
+      if (s > 0) {
+        const isHovered = i === activeIndex;
+        if (isHovered) {
+          dot(k, x, y, 10.5 * s, mintHover);
+        }
+        dot(k, x, y, (isHovered ? 7.2 : 6) * s, mintCol);
+        dot(k, x, y, (isHovered ? 3 : 2.5) * s, dotCore);
+      }
+    });
+
+    // Bottom monospace slot labels
+    const labels = Array.isArray(meta.labels) ? meta.labels : [];
+    const maxChars = slot < 44 ? 4 : (slot < 64 ? 6 : 9);
+    k.font = `500 ${fontSize}px "IBM Plex Mono", monospace`;
+    k.textAlign = 'center';
+    k.textBaseline = 'top';
+    labels.forEach((label, i) => {
+      const cx = x0 + slot * (i + 0.5);
+      k.fillStyle = i === activeIndex ? labelActive : labelMuted;
+      k.fillText(shortenSlotLabel(label, maxChars), cx, floor + 11);
+    });
+  }
+
+  const comboState = {
+    mode: 'recent', // 'recent' | 'category'
+    u: COMBO_DURATION,
+    rafId: null,
+    activeIndex: -1,
+    lastSignature: '',
+    hasEnteredView: false,
+    hasUserMutation: false,
+    series: {
+      CB: [],
+      CL: [],
+      labels: [],
+      fullLabels: [],
+      rawBars: [],
+      rawCum: [],
+      barCeiling: 0,
+      cumCeiling: 0,
+      peakAmount: 0,
+      peakLabel: '',
+      totalAmount: 0,
+    },
+  };
+
   function buildComboSeries(items, mode, budget) {
     const valid = (Array.isArray(items) ? items : [])
       .map((item) => ({
         id: Number(item.id || 0),
         title: String(item.title || 'Expense').trim() || 'Expense',
-        category: normalizeCategory(item.category),
+        category: String(item.category || 'Other').trim() || 'Other',
         amount: round2(Number(item.amount || 0)),
         expense_date: String(item.expense_date || ''),
       }))
@@ -935,8 +1503,17 @@
 
     if (!valid.length) {
       return {
-        CB: [], CL: [], labels: [], fullLabels: [], rawBars: [], rawCum: [],
-        barCeiling: 0, cumCeiling: 0, peakAmount: 0, peakLabel: '', totalAmount: 0,
+        CB: [],
+        CL: [],
+        labels: [],
+        fullLabels: [],
+        rawBars: [],
+        rawCum: [],
+        barCeiling: 0,
+        cumCeiling: 0,
+        peakAmount: 0,
+        peakLabel: '',
+        totalAmount: 0,
       };
     }
 
@@ -946,31 +1523,39 @@
       valid.forEach((item) => {
         map.set(item.category, round2((map.get(item.category) || 0) + item.amount));
       });
-      buckets = Array.from(map.entries())
-        .sort((a, b) => b[1] - a[1])
-        .map(([label, amount]) => ({ label, fullLabel: label, amount }));
+      const sorted = Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+      if (sorted.length > 8) {
+        const head = sorted.slice(0, 7);
+        const rest = round2(sorted.slice(7).reduce((sum, [, val]) => sum + val, 0));
+        head.push(['Other+', rest]);
+        buckets = head.map(([label, amount]) => ({ label, fullLabel: label, amount }));
+      } else {
+        buckets = sorted.map(([label, amount]) => ({ label, fullLabel: label, amount }));
+      }
     } else {
-      const chrono = [...valid].sort(
+      const chronological = [...valid].sort(
         (a, b) => a.expense_date.localeCompare(b.expense_date) || a.id - b.id,
       );
-      if (chrono.length <= 8) {
-        buckets = chrono.map((item) => ({
+      if (chronological.length <= 10) {
+        buckets = chronological.map((item) => ({
           label: item.title.split(/\s+/)[0] || item.expense_date.slice(5),
-          fullLabel: `${item.title} (${formatDateDisplay(item.expense_date)})`,
+          fullLabel: `${item.title} (${item.expense_date.slice(5)})`,
           amount: item.amount,
         }));
       } else {
         const byDay = new Map();
-        chrono.forEach((item) => {
-          const dayKey = item.expense_date || 'Other';
+        chronological.forEach((item) => {
+          const dayKey = item.expense_date || 'Unknown';
           const prev = byDay.get(dayKey) || { amount: 0, count: 0 };
           byDay.set(dayKey, { amount: round2(prev.amount + item.amount), count: prev.count + 1 });
         });
-        buckets = Array.from(byDay.entries()).slice(-8).map(([dayKey, info]) => ({
-          label: dayKey.slice(5),
-          fullLabel: `${formatDateDisplay(dayKey)} (${info.count} txns)`,
-          amount: info.amount,
-        }));
+        buckets = Array.from(byDay.entries())
+          .slice(-10)
+          .map(([dayKey, info]) => ({
+            label: dayKey.slice(5),
+            fullLabel: `${dayKey} (${info.count} ${info.count === 1 ? 'entry' : 'entries'})`,
+            amount: info.amount,
+          }));
       }
     }
 
@@ -993,15 +1578,15 @@
 
     const budgetNum = Number(budget || 0);
     const barCeiling = rawBars.length === 1 && budgetNum > 0
-      ? Math.max(peakAmount / 0.9, budgetNum * 0.45)
-      : Math.max(peakAmount / 0.9, 1);
+      ? Math.max(peakAmount / 0.92, budgetNum * 0.45)
+      : Math.max(peakAmount / 0.92, 1);
 
-    const cumCeiling = budgetNum > 0 && totalAmount >= budgetNum * 0.15
-      ? Math.max(totalAmount, budgetNum) / 0.94
-      : Math.max(totalAmount, 1) / 0.92;
+    const cumCeiling = budgetNum > 0 && totalAmount >= budgetNum * 0.12
+      ? Math.max(totalAmount, budgetNum) / 0.95
+      : Math.max(totalAmount, 1) / 0.94;
 
-    const CB = rawBars.map((val) => clamp((val / barCeiling) * 100, 5, 96));
-    const CL = rawCum.map((val) => clamp((val / cumCeiling) * 100, 6, 97));
+    const CB = rawBars.map((val) => clamp((val / barCeiling) * 100, 4, 96));
+    const CL = rawCum.map((val) => clamp((val / cumCeiling) * 100, 4, 98));
 
     return {
       CB,
@@ -1018,225 +1603,20 @@
     };
   }
 
-  function drawSmoothSpline(k, pts, progress) {
-    if (pts.length < 2 || progress <= 0) return;
-    const totalSegs = pts.length - 1;
-    const maxSeg = clamp(progress, 0, 1) * totalSegs;
-    const fullCount = Math.floor(maxSeg);
-
-    k.beginPath();
-    k.moveTo(pts[0][0], pts[0][1]);
-
-    for (let i = 0; i < fullCount; i += 1) {
-      const p0 = pts[i];
-      const p1 = pts[i + 1];
-      const midX = (p0[0] + p1[0]) / 2;
-      k.bezierCurveTo(midX, p0[1], midX, p1[1], p1[0], p1[1]);
-    }
-
-    if (fullCount < totalSegs) {
-      const frac = maxSeg - fullCount;
-      const p0 = pts[fullCount];
-      const p1 = pts[fullCount + 1];
-      const endX = lerp(p0[0], p1[0], frac);
-      const endY = lerp(p0[1], p1[1], frac);
-      const midX = (p0[0] + endX) / 2;
-      k.bezierCurveTo(midX, p0[1], midX, endY, endX, endY);
-    }
-
-    k.stroke();
-  }
-
-  function combo(k, w, h, u, CB, CL, meta = {}) {
-    k.clearRect(0, 0, w, h);
-    const light = isLightTheme();
-    const gridCol = light ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.07)';
-    const axisCol = light ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.18)';
-    const mintCol = light ? '#059669' : '#10B981';
-    const mintGlow = light ? 'rgba(5, 150, 105, 0.22)' : 'rgba(16, 185, 129, 0.26)';
-    const violetTop = light ? '#7C3AED' : '#8B5CF6';
-    const violetBot = light ? 'rgba(124, 58, 237, 0.16)' : 'rgba(139, 92, 246, 0.22)';
-    const violetHoverTop = light ? '#6D28D9' : '#A78BFA';
-    const dotCore = light ? '#FFFFFF' : '#0E1117';
-    const labelMuted = light ? '#475569' : '#9CA3AF';
-    const labelActive = light ? '#0F172A' : '#F3F4F6';
-    const colHighlight = light ? 'rgba(124, 58, 237, 0.06)' : 'rgba(139, 92, 246, 0.07)';
-
-    const isNarrow = w < 480;
-    const floor = h - 34;
-    const top = 22;
-    const sc = (floor - top) / 100;
-    const x0 = isNarrow ? 46 : 60;
-    const x1 = w - (isNarrow ? 46 : 60);
-
-    // Subtle horizontal grid lines
-    for (let i = 1; i <= 3; i += 1) {
-      const y = lerp(floor, top, i / 3.4);
-      seg(k, x0 + 2, y, x1 - 2, y, gridCol, 1);
-    }
-
-    // Left (bar) & right (cumulative mint) axes
-    seg(k, x0, top, x0, floor, axisCol, 1.5);
-    seg(k, x1, top, x1, floor, mintCol, 1.5);
-    seg(k, x0, floor, x1, floor, axisCol, 1.5);
-
-    const fontSize = isNarrow ? 9.5 : 10.5;
-    const barCeiling = Number(meta.barCeiling || 0);
-    const cumCeiling = Number(meta.cumCeiling || 0);
-
-    for (let i = 0; i <= 4; i += 1) {
-      const y = lerp(floor, top, i / 4);
-      seg(k, x0 - 5, y, x0, y, axisCol, 1.5);
-      seg(k, x1, y, x1 + 5, y, mintCol, 1.5);
-
-      if (i === 0 || i === 2 || i === 4) {
-        const frac = i / 4;
-        k.font = `500 ${fontSize}px "JetBrains Mono", monospace`;
-        k.textBaseline = 'middle';
-        if (barCeiling > 0) {
-          k.fillStyle = labelMuted;
-          k.textAlign = 'right';
-          k.fillText(formatAxisRupee(barCeiling * frac), x0 - 9, y);
-        }
-        if (cumCeiling > 0) {
-          k.fillStyle = mintCol;
-          k.textAlign = 'left';
-          k.fillText(formatAxisRupee(cumCeiling * frac), x1 + 9, y);
-        }
-      }
-    }
-
-    if (!CB.length) return;
-
-    const slot = (x1 - x0) / CB.length;
-    const bw = Math.min(44, Math.max(14, slot * 0.52));
-    const activeIndex = Number.isInteger(meta.activeIndex) ? meta.activeIndex : -1;
-    const barStep = CB.length > 1 ? Math.min(0.1, 0.56 / (CB.length - 1)) : 0;
-    const dotStep = CL.length > 1 ? Math.min(0.12, 0.68 / (CL.length - 1)) : 0;
-
-    if (activeIndex >= 0 && activeIndex < CB.length) {
-      const colX = x0 + slot * activeIndex;
-      k.fillStyle = colHighlight;
-      k.fillRect(colX + 2, top, Math.max(0, slot - 4), floor - top);
-    }
-
-    // Vertical Electric Violet Gradient Bars
-    CB.forEach((v, i) => {
-      const t0 = 0.14 + i * barStep;
-      const p = easeOut(P(u, t0, t0 + 0.38));
-      if (p <= 0) return;
-      const hh = Math.max(4, v * sc * p);
-      const bx = x0 + slot * (i + 0.5) - bw / 2;
-      const by = floor - hh;
-      const isHovered = i === activeIndex;
-
-      if (typeof k.createLinearGradient === 'function') {
-        const grad = k.createLinearGradient(0, by, 0, floor);
-        grad.addColorStop(0, isHovered ? violetHoverTop : violetTop);
-        grad.addColorStop(1, violetBot);
-        k.fillStyle = grad;
-      } else {
-        k.fillStyle = violetTop;
-      }
-
-      rr(k, bx, by, bw, hh, 5);
-      k.fill();
-
-      k.strokeStyle = isHovered ? labelActive : 'rgba(139, 92, 246, 0.58)';
-      k.lineWidth = isHovered ? 1.5 : 1;
-      k.stroke();
-    });
-
-    // Glowing Emerald Mint Cumulative Trend Spline
-    const pts = CL.map((v, i) => [x0 + slot * (i + 0.5), floor - v * sc]);
-    if (pts.length > 1) {
-      const splineProg = P(u, 0.72, 1.58);
-      if (splineProg > 0) {
-        k.save();
-        k.lineJoin = 'round';
-        k.lineCap = 'round';
-        k.strokeStyle = mintGlow;
-        k.lineWidth = 7.5;
-        drawSmoothSpline(k, pts, splineProg);
-
-        k.strokeStyle = mintCol;
-        k.lineWidth = 2.8;
-        drawSmoothSpline(k, pts, splineProg);
-        k.restore();
-      }
-    }
-
-    // Luminous Spline Nodes
-    pts.forEach(([x, y], i) => {
-      const s = easeOutBack(P(u, 0.75 + i * dotStep, 0.96 + i * dotStep));
-      if (s > 0) {
-        const isHovered = i === activeIndex;
-        if (isHovered) {
-          dot(k, x, y, 10.5 * s, mintGlow);
-        }
-        dot(k, x, y, (isHovered ? 6.8 : 5.5) * s, mintCol);
-        dot(k, x, y, (isHovered ? 2.8 : 2.3) * s, dotCore);
-      }
-    });
-
-    // Bottom Category / Slot Labels
-    const labels = Array.isArray(meta.labels) ? meta.labels : [];
-    const maxChars = slot < 48 ? 5 : (slot < 72 ? 8 : 11);
-    k.font = `500 ${fontSize}px "JetBrains Mono", monospace`;
-    k.textAlign = 'center';
-    k.textBaseline = 'top';
-    labels.forEach((label, i) => {
-      const cx = x0 + slot * (i + 0.5);
-      k.fillStyle = i === activeIndex ? labelActive : labelMuted;
-      k.fillText(shortenLabel(label, maxChars), cx, floor + 11);
-    });
-  }
-
-  function updateComboTooltipAndReadout(pointerX = null, pointerY = null) {
+  function updateComboReadout() {
     const readout = $('#combo-hover-readout');
-    const tooltip = $('#combo-tooltip');
-    const stage = $('#combo-canvas-stage');
+    if (!readout) return;
     const { series, activeIndex } = comboState;
-
     if (!series.CB.length) {
-      if (readout) readout.textContent = 'AWAITING TRANSACTIONS';
-      if (tooltip) tooltip.hidden = true;
+      readout.textContent = 'AWAITING TRANSACTIONS';
       return;
     }
-
     if (activeIndex >= 0 && activeIndex < series.CB.length) {
-      const pct = series.totalAmount > 0 ? (series.rawBars[activeIndex] / series.totalAmount) * 100 : 0;
-      const barVal = formatINR(series.rawBars[activeIndex]);
-      const cumVal = formatINR(series.rawCum[activeIndex]);
-      if (readout) {
-        readout.textContent = `${series.fullLabels[activeIndex].toUpperCase()} · ${barVal} (${pct.toFixed(0)}%) | CUM ${cumVal}`;
-      }
-      if (tooltip && stage) {
-        tooltip.replaceChildren();
-        const line1 = document.createElement('div');
-        line1.textContent = `${series.fullLabels[activeIndex]} · ${pct.toFixed(1)}%`;
-        line1.style.fontWeight = '600';
-        const line2 = document.createElement('div');
-        line2.textContent = `Bar: ${barVal}  ·  Cum: ${cumVal}`;
-        line2.style.color = '#10B981';
-        tooltip.append(line1, line2);
-        tooltip.hidden = false;
-
-        const sw = stage.clientWidth || 500;
-        const tw = tooltip.offsetWidth || 190;
-        const xBase = pointerX !== null ? pointerX + 12 : (sw / 2 - tw / 2);
-        const clampedX = clamp(xBase, 10, Math.max(10, sw - tw - 10));
-        const clampedY = pointerY !== null ? clamp(pointerY - 54, 10, 190) : 12;
-        tooltip.style.left = `${Math.round(clampedX)}px`;
-        tooltip.style.top = `${Math.round(clampedY)}px`;
-      }
+      const pct = series.totalAmount > 0 ? (series.rawCum[activeIndex] / series.totalAmount) * 100 : 0;
+      readout.textContent = `${series.fullLabels[activeIndex].toUpperCase()} · ${formatCurrency(series.rawBars[activeIndex])}  |  CUMULATIVE ${formatCurrency(series.rawCum[activeIndex])} (${pct.toFixed(0)}%)`;
       return;
     }
-
-    if (tooltip) tooltip.hidden = true;
-    if (readout) {
-      readout.textContent = `PEAK ${shortenLabel(series.peakLabel, 18).toUpperCase()} · ${formatINR(series.peakAmount)}  |  HOVER OR TAP BARS`;
-    }
+    readout.textContent = `PEAK ${shortenSlotLabel(series.peakLabel, 20).toUpperCase()} · ${formatCurrency(series.peakAmount)}  |  HOVER OR TAP BARS`;
   }
 
   function paintComboFrame(uValue) {
@@ -1246,8 +1626,10 @@
     const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
     if (!ctx) return;
 
-    const w = Math.max(260, Math.round(stage.clientWidth || 640));
-    const h = Math.max(200, Math.round(stage.clientHeight || 296));
+    const padX = 28;
+    const padY = 20;
+    const w = Math.max(260, Math.round((stage.clientWidth || 760) - padX));
+    const h = Math.max(190, Math.round((stage.clientHeight || 296) - padY));
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const targetW = Math.round(w * dpr);
     const targetH = Math.round(h * dpr);
@@ -1271,11 +1653,11 @@
 
   function startComboAnimation() {
     if (comboState.rafId !== null) {
-      window.cancelAnimationFrame(comboState.rafId);
+      cancelAnimationFrame(comboState.rafId);
       comboState.rafId = null;
     }
 
-    if (reducedMotionQuery.matches || !comboState.series.CB.length || typeof window.requestAnimationFrame !== 'function') {
+    if (reducedMotionQuery.matches || !comboState.series.CB.length) {
       comboState.u = COMBO_DURATION;
       paintComboFrame(COMBO_DURATION);
       return;
@@ -1284,71 +1666,94 @@
     comboState.u = 0;
     const startTs = performance.now();
 
-    const step = (now) => {
+    function step(now) {
       const elapsed = Math.min(COMBO_DURATION, Math.max(0, (now - startTs) / 1000));
       comboState.u = elapsed;
       paintComboFrame(elapsed);
+
       if (elapsed < COMBO_DURATION) {
-        comboState.rafId = window.requestAnimationFrame(step);
+        comboState.rafId = requestAnimationFrame(step);
       } else {
         comboState.rafId = null;
         comboState.u = COMBO_DURATION;
       }
-    };
+    }
 
-    comboState.rafId = window.requestAnimationFrame(step);
+    comboState.rafId = requestAnimationFrame(step);
   }
 
   function renderComboChart(forceReplay = false) {
     const items = getFilteredExpenses();
     const series = buildComboSeries(items, comboState.mode, state.budget);
-    const sig = [comboState.mode, round2(state.budget), series.rawBars.join(','), series.labels.join('|')].join('::');
-    const changed = sig !== comboState.lastSignature;
+    const signature = [
+      comboState.mode,
+      round2(state.budget),
+      series.rawBars.join(','),
+      series.fullLabels.join('|'),
+    ].join('::');
 
+    const changed = signature !== comboState.lastSignature;
     comboState.series = series;
-    comboState.lastSignature = sig;
-    if (comboState.activeIndex >= series.CB.length) comboState.activeIndex = -1;
+    comboState.lastSignature = signature;
+
+    if (comboState.activeIndex >= series.CB.length) {
+      comboState.activeIndex = -1;
+    }
 
     const emptyOverlay = $('#combo-empty-overlay');
-    if (emptyOverlay) emptyOverlay.hidden = series.CB.length > 0;
+    if (emptyOverlay) {
+      emptyOverlay.hidden = series.CB.length > 0;
+    }
 
     const peakEl = $('#combo-peak-value');
     const totalEl = $('#combo-total-value');
     const slotsEl = $('#combo-slots-value');
-    if (peakEl) peakEl.textContent = formatCompactINR(series.peakAmount);
-    if (totalEl) totalEl.textContent = formatCompactINR(series.totalAmount);
+    if (peakEl) peakEl.textContent = formatCompactCurrency(series.peakAmount);
+    if (totalEl) totalEl.textContent = formatCompactCurrency(series.totalAmount);
     if (slotsEl) slotsEl.textContent = String(series.CB.length).padStart(2, '0');
-    updateComboTooltipAndReadout();
+    updateComboReadout();
 
     if (!series.CB.length) {
+      if (comboState.rafId !== null) {
+        cancelAnimationFrame(comboState.rafId);
+        comboState.rafId = null;
+      }
       comboState.u = COMBO_DURATION;
       paintComboFrame(COMBO_DURATION);
       return;
     }
 
     if (forceReplay || changed) {
-      comboState.hasEnteredView = true;
-      startComboAnimation();
+      if (forceReplay) {
+        comboState.hasUserMutation = true;
+      }
+      if (comboState.hasEnteredView || comboState.hasUserMutation || reducedMotionQuery.matches) {
+        startComboAnimation();
+      } else {
+        comboState.u = 0;
+        paintComboFrame(0);
+      }
     } else {
       paintComboFrame(comboState.u);
     }
   }
 
   function initComboChart() {
+    const panel = $('#spend-velocity');
     const canvas = $('#expense-combo-canvas');
     const stage = $('#combo-canvas-stage');
-    if (!canvas || !stage) return;
+    if (!panel || !canvas || !stage) return;
 
     $$('[data-combo-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const nextMode = btn.dataset.comboMode === 'recent' ? 'recent' : 'category';
+        const nextMode = btn.dataset.comboMode === 'category' ? 'category' : 'recent';
         if (comboState.mode === nextMode) return;
         comboState.mode = nextMode;
         comboState.activeIndex = -1;
         $$('[data-combo-mode]').forEach((tab) => {
-          const active = tab.dataset.comboMode === nextMode;
-          tab.classList.toggle('is-active', active);
-          tab.setAttribute('aria-selected', String(active));
+          const isActive = tab.dataset.comboMode === nextMode;
+          tab.classList.toggle('active', isActive);
+          tab.setAttribute('aria-selected', String(isActive));
         });
         renderComboChart(true);
       });
@@ -1359,127 +1764,171 @@
       startComboAnimation();
     });
 
-    const onPointer = (event) => {
+    const handlePointer = (event) => {
       if (!comboState.series.CB.length) return;
       const rect = canvas.getBoundingClientRect();
       if (!rect.width) return;
       const px = event.clientX - rect.left;
-      const py = event.clientY - rect.top;
-      const isNarrow = rect.width < 480;
-      const x0 = isNarrow ? 46 : 60;
-      const x1 = rect.width - (isNarrow ? 46 : 60);
+      const isNarrow = rect.width < 520;
+      const x0 = isNarrow ? 48 : 64;
+      const x1 = rect.width - (isNarrow ? 48 : 64);
       const slot = (x1 - x0) / comboState.series.CB.length;
       if (px < x0 || px > x1 || slot <= 0) {
         if (comboState.activeIndex !== -1) {
           comboState.activeIndex = -1;
-          updateComboTooltipAndReadout();
+          updateComboReadout();
           paintComboFrame(comboState.u);
         }
         return;
       }
       const idx = clamp(Math.floor((px - x0) / slot), 0, comboState.series.CB.length - 1);
-      comboState.activeIndex = idx;
-      updateComboTooltipAndReadout(px, py);
-      paintComboFrame(comboState.u);
+      if (idx !== comboState.activeIndex) {
+        comboState.activeIndex = idx;
+        updateComboReadout();
+        paintComboFrame(comboState.u);
+      }
     };
 
-    canvas.addEventListener('pointermove', onPointer, { passive: true });
-    canvas.addEventListener('pointerdown', onPointer, { passive: true });
+    canvas.addEventListener('pointermove', handlePointer, { passive: true });
+    canvas.addEventListener('pointerdown', handlePointer, { passive: true });
     canvas.addEventListener('pointerleave', () => {
       if (comboState.activeIndex !== -1) {
         comboState.activeIndex = -1;
-        updateComboTooltipAndReadout();
+        updateComboReadout();
         paintComboFrame(comboState.u);
       }
     }, { passive: true });
 
-    const redraw = () => paintComboFrame(comboState.u);
+    const triggerEnter = () => {
+      if (comboState.hasEnteredView) return;
+      comboState.hasEnteredView = true;
+      if (comboState.series.CB.length) {
+        startComboAnimation();
+      }
+    };
+
+    const onScrollCheck = () => {
+      if (comboState.hasEnteredView) {
+        window.removeEventListener('scroll', onScrollCheck);
+        return;
+      }
+      const rect = typeof panel.getBoundingClientRect === 'function' ? panel.getBoundingClientRect() : { top: 0 };
+      if (rect.top <= (window.innerHeight || 900) + 40 || rect.bottom <= 0) {
+        triggerEnter();
+        window.removeEventListener('scroll', onScrollCheck);
+      }
+    };
+
+    if ('IntersectionObserver' in window) {
+      const obs = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              triggerEnter();
+              obs.disconnect();
+              window.removeEventListener('scroll', onScrollCheck);
+            }
+          });
+        },
+        { threshold: 0.12, rootMargin: '0px 0px -20px 0px' },
+      );
+      obs.observe(panel);
+      window.addEventListener('scroll', onScrollCheck, { passive: true });
+    } else {
+      triggerEnter();
+    }
+
+    // Safety fallback so scrolled-past or non-IO environments never stay stuck at u=0
+    setTimeout(onScrollCheck, 800);
+
+    const redrawOnResize = () => paintComboFrame(comboState.u);
     if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(redraw);
+      const ro = new ResizeObserver(redrawOnResize);
       ro.observe(stage);
     }
-    window.addEventListener('resize', redraw, { passive: true });
+    window.addEventListener('resize', redrawOnResize, { passive: true });
+    window.addEventListener('orientationchange', redrawOnResize, { passive: true });
   }
 
   /* ========================================================================
-     E2. LIVE FREQUENCY LEVEL GRAPH & 8-EMOTION STICKMAN (RIGHT ~38%)
-     Calibrated 1px Circular Radar Reticle + Smooth Lerp Joint Interpolation
+     LIVE FREQUENCY LEVEL GRAPH & EXACT 8-EMOTION STICKMAN (SIDE PANEL)
      ======================================================================== */
+
   const EMOTIONS = {
     happy: {
       label: 'HAPPINESS',
-      color: '#10B981',
-      secondary: '#10B981',
+      color: '#14f195',
+      secondary: '#14f195',
       hz: '1.4 Hz · STEADY',
       insight: 'Rewards good habits and steady budget rhythm.',
       bodyCue: 'BODY CUE: Duchenne smile, relaxed forehead, open chest.',
       gestureCue: 'GESTURE: Open palms facing up, light nodding, relaxed hands.',
-      freq: 1.4, amp: 13, jitter: 0.0, jagged: false, speed: 2.2,
+      freq: 1.4, amp: 14, jitter: 0.0, jagged: false, speed: 2.2,
     },
     surprise: {
       label: 'SURPRISE',
-      color: '#10B981',
-      secondary: '#C4B5FD',
+      color: '#14f195',
+      secondary: '#dfcdf5',
       hz: '3.2 Hz · SPIKE BLIP',
       insight: 'Grabs attention when an unexpected expense hits.',
       bodyCue: 'BODY CUE: High curved brows, wide eyes, un-tensed jaw.',
       gestureCue: 'GESTURE: Hands to cheeks, palms flashing outward, step back.',
-      freq: 2.8, amp: 22, jitter: 0.15, jagged: false, speed: 3.6,
+      freq: 2.8, amp: 24, jitter: 0.15, jagged: false, speed: 3.6,
     },
     anxiety: {
       label: 'ANXIETY',
-      color: '#F59E0B',
-      secondary: '#8B5CF6',
+      color: '#dfcdf5',
+      secondary: '#9945ff',
       hz: '5.6 Hz · JITTER',
       insight: 'Pushes you to plan ahead and stay cautious.',
       bodyCue: 'BODY CUE: Rapid blinking, tight lips, shallow chest breath.',
       gestureCue: 'GESTURE: Rubbing neck, wringing hands, tapping feet.',
-      freq: 5.2, amp: 15, jitter: 0.45, jagged: false, speed: 5.4,
+      freq: 5.2, amp: 16, jitter: 0.45, jagged: false, speed: 5.4,
     },
     anger: {
       label: 'ANGER',
-      color: '#8B5CF6',
-      secondary: '#EF4444',
+      color: '#9945ff',
+      secondary: '#ff4d6d',
       hz: '6.8 Hz · OVERSPEND',
       insight: 'Burst of energy to set strict spending boundaries.',
       bodyCue: 'BODY CUE: Brows pulled down, hard stare, tense jaw.',
       gestureCue: 'GESTURE: Pointing fingers, hands on hips, sharp gestures.',
-      freq: 4.5, amp: 24, jitter: 0.3, jagged: true, speed: 6.2,
+      freq: 4.5, amp: 28, jitter: 0.3, jagged: true, speed: 6.2,
     },
     fear: {
       label: 'FEAR',
-      color: '#EF4444',
-      secondary: '#EF4444',
+      color: '#ff4d6d',
+      secondary: '#ff4d6d',
       hz: '8.4 Hz · CRITICAL',
       insight: 'High alert to freeze non-essential spending.',
       bodyCue: 'BODY CUE: Raised brows, lifted eyelids, horizontal lips.',
       gestureCue: 'GESTURE: Hands raised defensively at chest, stepping back.',
-      freq: 7.4, amp: 20, jitter: 0.85, jagged: true, speed: 7.8,
+      freq: 7.4, amp: 22, jitter: 0.85, jagged: true, speed: 7.8,
     },
     disgust: {
       label: 'DISGUST',
-      color: '#A78BFA',
-      secondary: '#10B981',
+      color: '#b892ff',
+      secondary: '#14f195',
       hz: '2.9 Hz · RECOIL',
       insight: 'Pulls you away from wasteful impulse habits.',
       bodyCue: 'BODY CUE: Wrinkled nose, lifted cheeks, curled upper lip.',
       gestureCue: 'GESTURE: Waving hand in dismissal, angling torso away.',
-      freq: 2.9, amp: 17, jitter: 0.4, jagged: false, speed: 3.0,
+      freq: 2.9, amp: 19, jitter: 0.4, jagged: false, speed: 3.0,
     },
     guilt: {
       label: 'GUILT & SHAME',
-      color: '#9CA3AF',
-      secondary: '#8B5CF6',
+      color: '#8f7ab8',
+      secondary: '#dfcdf5',
       hz: '1.1 Hz · DROOP',
       insight: 'Nudges you to reset and adjust habits.',
       bodyCue: 'BODY CUE: Downward gaze, tucked posture, tense neck.',
       gestureCue: 'GESTURE: Hand behind neck, self-soothing arm cross.',
-      freq: 1.1, amp: 9, jitter: 0.05, jagged: false, speed: 1.4,
+      freq: 1.1, amp: 10, jitter: 0.05, jagged: false, speed: 1.4,
     },
     sad: {
       label: 'SADNESS',
-      color: '#64748B',
-      secondary: '#8B5CF6',
+      color: '#6b5b8c',
+      secondary: '#4c4355',
       hz: '0.6 Hz · LOW DRAIN',
       insight: 'Slows you down to review and recover.',
       bodyCue: 'BODY CUE: Drooping eyelids, inner brows up, slumped torso.',
@@ -1488,24 +1937,12 @@
     },
   };
 
-  const LIGHT_EMOTION_COLORS = {
-    happy: { color: '#059669', secondary: '#059669' },
-    surprise: { color: '#059669', secondary: '#7C3AED' },
-    anxiety: { color: '#D97706', secondary: '#7C3AED' },
-    anger: { color: '#7C3AED', secondary: '#DC2626' },
-    fear: { color: '#DC2626', secondary: '#B91C1C' },
-    disgust: { color: '#7C3AED', secondary: '#059669' },
-    guilt: { color: '#475569', secondary: '#7C3AED' },
-    sad: { color: '#475569', secondary: '#64748B' },
-  };
-
   const behavioralState = {
     selectedMode: 'auto',
     time: 0.8,
     isVisible: true,
     lastTs: 0,
     rafId: null,
-    pose: null, // Smoothed lerped joints across all 8 emotions
   };
 
   function getBehavioralMetrics() {
@@ -1520,7 +1957,7 @@
       .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
 
     const total = items.reduce((s, e) => s + e.amount, 0);
-    const effectiveBudget = state.budget > 0 ? state.budget : Math.max(DEFAULT_BUDGET, total * 1.4);
+    const effectiveBudget = state.budget > 0 ? state.budget : Math.max(30000, total * 1.45);
     const ratio = total / Math.max(1, effectiveBudget);
     const last = items[items.length - 1] || null;
     const avg = total / Math.max(1, items.length);
@@ -1530,13 +1967,13 @@
   function computeAutoEmotion() {
     const { items, ratio, last, avg } = getBehavioralMetrics();
     if (!items.length) return 'happy';
-    if (ratio >= 1.2) return 'sad';
-    if (ratio >= 0.95) return 'fear';
-    if (last && last.impulse && ratio >= 0.65) return 'disgust';
-    if (last && last.amount > avg * 1.85 && ratio >= 0.7) return 'anger';
+    if (ratio >= 1.25) return 'sad';
+    if (ratio > 1.0) return 'fear';
+    if (last && last.impulse && ratio > 0.65) return 'disgust';
+    if (last && last.amount > avg * 1.9 && ratio > 0.75) return 'anger';
     if (last && last.amount > avg * 1.75) return 'surprise';
-    if (ratio >= 0.85) return 'guilt';
-    if (ratio >= 0.65) return 'anxiety';
+    if (ratio >= 0.9) return 'guilt';
+    if (ratio >= 0.7) return 'anxiety';
     return 'happy';
   }
 
@@ -1546,15 +1983,35 @@
       : behavioralState.selectedMode;
   }
 
-  function getEmotionColors(emoKey, emo) {
-    if (isLightTheme() && LIGHT_EMOTION_COLORS[emoKey]) {
-      return LIGHT_EMOTION_COLORS[emoKey];
+  function resizeWaveCanvasDPR(canvas) {
+    const stage = $('#frequency-canvas-stage');
+    const rect = typeof canvas.getBoundingClientRect === 'function'
+      ? canvas.getBoundingClientRect()
+      : { width: 0, height: 0 };
+    const cssW = Math.max(220, Math.round(rect.width || stage?.clientWidth || 360));
+    const cssH = Math.max(190, Math.round(rect.height || stage?.clientHeight || 224));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(cssW * dpr));
+    const h = Math.max(1, Math.floor(cssH * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
     }
-    return { color: emo.color, secondary: emo.secondary };
+    return { width: cssW, height: cssH, dpr };
   }
 
-  // Exact 8-emotion stickman target joint solver (preserves all 8 poses, smoothly interpolated via lerp)
-  function computeStickmanTargetPose(cx, baseY, emoKey, t) {
+  // Exact user-provided 8-emotion stickman animation logic
+  function drawStickman(ctx, cx, baseY, emoKey, t, color) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+
+    // Subtle pose offsets per emotion
     let bounceY = 0;
     let leanX = 0;
     let headTilt = 0;
@@ -1590,314 +2047,191 @@
     const headX = shoulderX + (emoKey === 'guilt' ? 4 : 0);
     const headY = shoulderY - 14 + headTilt;
 
-    let lElbowX = shoulderX - 6;
-    let lElbowY = shoulderY + 12;
-    let lHandX = shoulderX - 9;
-    let lHandY = hipY + 4;
-    let rElbowX = shoulderX + 6;
-    let rElbowY = shoulderY + 12;
-    let rHandX = shoulderX + 9;
-    let rHandY = hipY + 4;
-
-    if (emoKey === 'happy') {
-      const wave = Math.sin(t * 6) * 4;
-      lElbowX = shoulderX - 8;
-      lElbowY = shoulderY - 5 + wave * 0.5;
-      lHandX = shoulderX - 16;
-      lHandY = shoulderY - 14 + wave;
-      rElbowX = shoulderX + 8;
-      rElbowY = shoulderY - 5 - wave * 0.5;
-      rHandX = shoulderX + 16;
-      rHandY = shoulderY - 14 - wave;
-    } else if (emoKey === 'surprise') {
-      lElbowX = shoulderX - 8;
-      lElbowY = shoulderY - 2;
-      lHandX = shoulderX - 14;
-      lHandY = shoulderY - 8;
-      rElbowX = shoulderX + 8;
-      rElbowY = shoulderY - 2;
-      rHandX = shoulderX + 14;
-      rHandY = shoulderY - 8;
-    } else if (emoKey === 'anxiety') {
-      rElbowX = shoulderX + 10;
-      rElbowY = shoulderY + 6;
-      rHandX = headX + 4;
-      rHandY = headY + 7;
-      lElbowX = shoulderX - 6;
-      lElbowY = shoulderY + 10;
-      lHandX = shoulderX - 11;
-      lHandY = shoulderY + 18;
-    } else if (emoKey === 'anger') {
-      lElbowX = shoulderX - 13;
-      lElbowY = shoulderY + 13;
-      lHandX = hipX - 4;
-      lHandY = hipY;
-      rElbowX = shoulderX + 13;
-      rElbowY = shoulderY + 13;
-      rHandX = hipX + 4;
-      rHandY = hipY;
-    } else if (emoKey === 'fear') {
-      const vib = Math.sin(t * 24) * 2;
-      lElbowX = shoulderX - 9;
-      lElbowY = shoulderY - 3 + vib;
-      lHandX = shoulderX - 14;
-      lHandY = shoulderY - 10 + vib;
-      rElbowX = shoulderX + 9;
-      rElbowY = shoulderY - 3 - vib;
-      rHandX = shoulderX + 14;
-      rHandY = shoulderY - 10 - vib;
-    } else if (emoKey === 'disgust') {
-      rElbowX = shoulderX + 16;
-      rElbowY = shoulderY - 4;
-      rHandX = shoulderX + 20;
-      rHandY = shoulderY - 10;
-      lElbowX = shoulderX - 5;
-      lElbowY = shoulderY + 10;
-      lHandX = shoulderX - 10;
-      lHandY = shoulderY + 16;
-    } else if (emoKey === 'guilt') {
-      lElbowX = shoulderX - 11;
-      lElbowY = shoulderY - 4;
-      lHandX = headX - 6;
-      lHandY = headY;
-      rElbowX = shoulderX + 5;
-      rElbowY = shoulderY + 11;
-      rHandX = shoulderX + 9;
-      rHandY = shoulderY + 18;
-    }
-
-    let lKneeX;
-    let lKneeY;
-    let lFootX;
-    let lFootY;
-    let rKneeX;
-    let rKneeY;
-    let rFootX;
-    let rFootY;
-
-    if (seated) {
-      rKneeX = hipX + 12;
-      rKneeY = hipY + 6;
-      rFootX = hipX + 16;
-      rFootY = baseY;
-      lKneeX = hipX - 10;
-      lKneeY = hipY + 8;
-      lFootX = hipX - 12;
-      lFootY = baseY;
-    } else {
-      const tap = emoKey === 'anxiety' ? Math.abs(Math.sin(t * 10)) * 4 : 0;
-      const kneeShake = emoKey === 'fear' ? Math.sin(t * 30) * 3 : 0;
-      lKneeX = hipX - 8 + kneeShake;
-      lKneeY = hipY + 14;
-      lFootX = hipX - 11;
-      lFootY = baseY;
-      rKneeX = hipX + 8 - kneeShake;
-      rKneeY = hipY + 14;
-      rFootX = hipX + 11;
-      rFootY = baseY - tap;
-    }
-
-    return {
-      headX, headY, shoulderX, shoulderY, hipX, hipY,
-      lElbowX, lElbowY, lHandX, lHandY,
-      rElbowX, rElbowY, rHandX, rHandY,
-      lKneeX, lKneeY, lFootX, lFootY,
-      rKneeX, rKneeY, rFootX, rFootY,
-    };
-  }
-
-  function drawRadarReticle(ctx, cx, cy, radius, t, light, accentColor) {
-    ctx.save();
-    const ringCol = light ? 'rgba(15, 23, 42, 0.11)' : 'rgba(255, 255, 255, 0.09)';
-    const tickCol = light ? 'rgba(124, 58, 237, 0.28)' : 'rgba(139, 92, 246, 0.34)';
-
-    // Outer calibrated 1px circular radar reticle + concentric guide rings
-    [radius, radius * 0.68, radius * 0.38].forEach((r, idx) => {
-      ctx.beginPath();
-      ctx.strokeStyle = idx === 0 ? tickCol : ringCol;
-      ctx.lineWidth = 1;
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
-    });
-
-    // Subtle crosshair hairlines
-    ctx.strokeStyle = ringCol;
-    ctx.beginPath();
-    ctx.moveTo(cx - radius - 6, cy);
-    ctx.lineTo(cx + radius + 6, cy);
-    ctx.moveTo(cx, cy - radius - 6);
-    ctx.lineTo(cx, cy + radius + 6);
-    ctx.stroke();
-
-    // 12 calibration degree ticks around outer perimeter
-    ctx.strokeStyle = tickCol;
-    for (let i = 0; i < 12; i += 1) {
-      const angle = (i / 12) * Math.PI * 2;
-      const inner = i % 3 === 0 ? radius - 5 : radius - 3;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner);
-      ctx.lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
-      ctx.stroke();
-    }
-
-    // Gentle calibrated sweep arc
-    const sweep = (t * 0.85) % (Math.PI * 2);
-    ctx.beginPath();
-    ctx.strokeStyle = accentColor;
-    ctx.globalAlpha = light ? 0.35 : 0.45;
-    ctx.lineWidth = 1.5;
-    ctx.arc(cx, cy, radius, sweep, sweep + 0.65);
-    ctx.stroke();
-
-    ctx.restore();
-  }
-
-  function drawStickmanLerped(ctx, cx, baseY, emoKey, t, dt, color) {
-    const target = computeStickmanTargetPose(cx, baseY, emoKey, t);
-    if (!behavioralState.pose || reducedMotionQuery.matches) {
-      behavioralState.pose = { ...target };
-    } else {
-      const alpha = clamp(1 - Math.exp(-11 * Math.max(0.016, dt)), 0.14, 0.6);
-      Object.keys(target).forEach((key) => {
-        behavioralState.pose[key] = lerp(behavioralState.pose[key], target[key], alpha);
-      });
-    }
-
-    const p = behavioralState.pose;
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = 2.4;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.shadowColor = color;
-    ctx.shadowBlur = isLightTheme() ? 4 : 10;
-
     // Head
     ctx.beginPath();
-    ctx.arc(p.headX, p.headY, 9.2, 0, Math.PI * 2);
+    ctx.arc(headX, headY, 9.5, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Facial Expression
+    // Eyes / Expression
     ctx.save();
     ctx.shadowBlur = 0;
     ctx.lineWidth = 1.6;
     if (emoKey === 'happy') {
       ctx.beginPath();
-      ctx.arc(p.headX, p.headY + 1, 4.3, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.arc(headX, headY + 1, 4.5, 0.15 * Math.PI, 0.85 * Math.PI);
       ctx.stroke();
     } else if (emoKey === 'surprise') {
       ctx.beginPath();
-      ctx.arc(p.headX - 3, p.headY - 1, 1.4, 0, Math.PI * 2);
-      ctx.arc(p.headX + 3, p.headY - 1, 1.4, 0, Math.PI * 2);
+      ctx.arc(headX - 3, headY - 1, 1.5, 0, Math.PI * 2);
+      ctx.arc(headX + 3, headY - 1, 1.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.font = '700 13px "JetBrains Mono", monospace';
-      ctx.fillText('!', p.headX + 14, p.headY - 9 + Math.sin(t * 8) * 2);
+      // Floating ! spark
+      ctx.font = '700 13px "IBM Plex Mono", monospace';
+      ctx.fillText('!', headX + 15, headY - 10 + Math.sin(t * 8) * 2);
     } else if (emoKey === 'anger') {
       ctx.beginPath();
-      ctx.moveTo(p.headX - 5, p.headY - 3); ctx.lineTo(p.headX - 1, p.headY - 1);
-      ctx.moveTo(p.headX + 5, p.headY - 3); ctx.lineTo(p.headX + 1, p.headY - 1);
+      ctx.moveTo(headX - 5, headY - 3); ctx.lineTo(headX - 1, headY - 1);
+      ctx.moveTo(headX + 5, headY - 3); ctx.lineTo(headX + 1, headY - 1);
       ctx.stroke();
     } else if (emoKey === 'sad' || emoKey === 'guilt') {
       ctx.beginPath();
-      ctx.arc(p.headX, p.headY + 5, 3.4, 1.15 * Math.PI, 1.85 * Math.PI);
+      ctx.arc(headX, headY + 5, 3.5, 1.15 * Math.PI, 1.85 * Math.PI);
       ctx.stroke();
     }
     ctx.restore();
 
     // Torso
     ctx.beginPath();
-    ctx.moveTo(p.shoulderX, p.shoulderY);
-    ctx.lineTo(p.hipX, p.hipY);
+    ctx.moveTo(shoulderX, shoulderY);
+    ctx.lineTo(hipX, hipY);
     ctx.stroke();
 
-    // Arms (smoothly lerped shoulder -> elbow -> hand)
+    // Arms
     ctx.beginPath();
-    ctx.moveTo(p.shoulderX, p.shoulderY + 3);
-    ctx.lineTo(p.lElbowX, p.lElbowY);
-    ctx.lineTo(p.lHandX, p.lHandY);
-    ctx.moveTo(p.shoulderX, p.shoulderY + 3);
-    ctx.lineTo(p.rElbowX, p.rElbowY);
-    ctx.lineTo(p.rHandX, p.rHandY);
+    if (emoKey === 'happy') {
+      const wave = Math.sin(t * 6) * 4;
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 16, shoulderY - 14 + wave);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 16, shoulderY - 14 - wave);
+    } else if (emoKey === 'surprise') {
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 14, shoulderY - 8);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 14, shoulderY - 8);
+    } else if (emoKey === 'anxiety') {
+      // Hand on chin
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 10, shoulderY + 6);
+      ctx.lineTo(headX + 4, headY + 7);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 11, shoulderY + 18);
+    } else if (emoKey === 'anger') {
+      // Hands on hips
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 13, shoulderY + 13);
+      ctx.lineTo(hipX - 4, hipY);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 13, shoulderY + 13);
+      ctx.lineTo(hipX + 4, hipY);
+    } else if (emoKey === 'fear') {
+      // Hands raised alert
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 14, shoulderY - 10 + Math.sin(t * 24) * 2);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 14, shoulderY - 10 - Math.sin(t * 24) * 2);
+    } else if (emoKey === 'disgust') {
+      // Leaning back, hand pushing away
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 16, shoulderY - 4);
+      ctx.lineTo(shoulderX + 20, shoulderY - 10);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 10, shoulderY + 16);
+    } else if (emoKey === 'guilt') {
+      // Hand behind neck
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 11, shoulderY - 4);
+      ctx.lineTo(headX - 6, headY);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 9, shoulderY + 18);
+    } else {
+      // Sad slumped arms
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX - 9, hipY + 4);
+      ctx.moveTo(shoulderX, shoulderY + 3);
+      ctx.lineTo(shoulderX + 9, hipY + 4);
+    }
     ctx.stroke();
 
-    // Legs (smoothly lerped hip -> knee -> foot)
+    // Legs
     ctx.beginPath();
-    ctx.moveTo(p.hipX, p.hipY);
-    ctx.lineTo(p.lKneeX, p.lKneeY);
-    ctx.lineTo(p.lFootX, p.lFootY);
-    ctx.moveTo(p.hipX, p.hipY);
-    ctx.lineTo(p.rKneeX, p.rKneeY);
-    ctx.lineTo(p.rFootX, p.rFootY);
+    if (seated) {
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(hipX + 12, hipY + 6);
+      ctx.lineTo(hipX + 16, baseY);
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(hipX - 10, hipY + 8);
+      ctx.lineTo(hipX - 12, baseY);
+    } else {
+      const tap = emoKey === 'anxiety' ? Math.abs(Math.sin(t * 10)) * 4 : 0;
+      const kneeShake = emoKey === 'fear' ? Math.sin(t * 30) * 3 : 0;
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(hipX - 8 + kneeShake, hipY + 14);
+      ctx.lineTo(hipX - 11, baseY);
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(hipX + 8 - kneeShake, hipY + 14);
+      ctx.lineTo(hipX + 11, baseY - tap);
+    }
     ctx.stroke();
 
     ctx.restore();
   }
 
-  function drawWaveformAndStickman(dt = 0.016) {
+  const LIGHT_EMOTION_COLORS = {
+    happy: { color: '#0bb874', secondary: '#089e62' },
+    surprise: { color: '#0bb874', secondary: '#7c2ae8' },
+    anxiety: { color: '#6b3cc9', secondary: '#7c2ae8' },
+    anger: { color: '#7c2ae8', secondary: '#e0244e' },
+    fear: { color: '#dc264d', secondary: '#b91c3c' },
+    disgust: { color: '#7c2ae8', secondary: '#0bb874' },
+    guilt: { color: '#5c4b8a', secondary: '#7c2ae8' },
+    sad: { color: '#4c3f6b', secondary: '#6b5b8c' },
+  };
+
+  function getEmotionColors(emoKey, emo) {
+    if (isLightTheme() && LIGHT_EMOTION_COLORS[emoKey]) {
+      return LIGHT_EMOTION_COLORS[emoKey];
+    }
+    return { color: emo.color, secondary: emo.secondary };
+  }
+
+  function drawWaveformAndStickman() {
     const waveCanvas = $('#waveform-stickman-canvas');
-    const stage = $('#frequency-canvas-stage');
-    if (!waveCanvas || !stage) return;
+    if (!waveCanvas) return;
     const ctx = typeof waveCanvas.getContext === 'function' ? waveCanvas.getContext('2d') : null;
     if (!ctx) return;
 
-    const width = Math.max(240, Math.round(stage.clientWidth || 360));
-    const height = Math.max(196, Math.round(stage.clientHeight || 236));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const targetW = Math.floor(width * dpr);
-    const targetH = Math.floor(height * dpr);
-    if (waveCanvas.width !== targetW || waveCanvas.height !== targetH) {
-      waveCanvas.width = targetW;
-      waveCanvas.height = targetH;
-    }
-
+    const { width, height, dpr } = resizeWaveCanvasDPR(waveCanvas);
     ctx.save();
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, width, height);
 
     const light = isLightTheme();
     const emoKey = getActiveEmotionKey();
-    const emo = EMOTIONS[emoKey] || EMOTIONS.happy;
+    const emo = EMOTIONS[emoKey];
     const { color: emoColor, secondary: emoSecondary } = getEmotionColors(emoKey, emo);
-    const mintBar = light ? '#059669' : '#10B981';
-    const violetMid = light ? 'rgba(124, 58, 237, 0.72)' : 'rgba(139, 92, 246, 0.68)';
-    const violetBase = light ? 'rgba(124, 58, 237, 0.14)' : 'rgba(139, 92, 246, 0.16)';
+    const mintBar = light ? '#0bb874' : '#14f195';
+    const violetMid = light ? 'rgba(124, 42, 232, 0.72)' : 'rgba(153, 69, 255, 0.65)';
+    const violetBase = light ? 'rgba(124, 42, 232, 0.16)' : 'rgba(153, 69, 255, 0.14)';
     const { ratio } = getBehavioralMetrics();
-    const intensity = clamp(0.32 + ratio * 0.7, 0.32, 1.25);
+    const intensity = clamp(0.28 + ratio * 0.72, 0.28, 1.25);
     const t = behavioralState.time;
 
-    const baseY = height - 26;
-    const reticleCx = Math.max(70, Math.min(92, width * 0.24));
-    const reticleCy = baseY - 38;
-    const reticleRadius = Math.min(54, height * 0.28);
-
-    // Calibrated 1px Circular Radar Reticle framing the stickman
-    drawRadarReticle(ctx, reticleCx, reticleCy, reticleRadius, t, light, emoColor);
-
-    // Ground baseline
-    ctx.strokeStyle = light ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.10)';
+    // Baseline
+    const baseY = height - 30;
+    ctx.strokeStyle = light ? 'rgba(13, 12, 17, 0.14)' : 'rgba(236, 228, 253, 0.12)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(14, baseY);
-    ctx.lineTo(width - 14, baseY);
+    ctx.moveTo(16, baseY);
+    ctx.lineTo(width - 16, baseY);
     ctx.stroke();
 
-    // Live Oscillating Frequency Level Bars
-    const specStartX = reticleCx + reticleRadius + 16;
-    const specEndX = width - 14;
-    const specWidth = Math.max(70, specEndX - specStartX);
-    const barCount = width < 340 ? 12 : 16;
+    // Live Frequency Level Visualizer (Multi-Bar Spectrum in mint & violet beside Stickman)
+    const specStartX = Math.max(106, width * 0.34);
+    const specEndX = width - 16;
+    const specWidth = Math.max(60, specEndX - specStartX);
+    const barCount = width < 340 ? 14 : 18;
     const barGap = 4;
     const barW = Math.max(3, (specWidth - barGap * (barCount - 1)) / barCount);
-    const maxBarH = Math.max(58, baseY - 46);
+    const maxBarH = Math.max(54, baseY - 38);
 
     for (let i = 0; i < barCount; i += 1) {
       const pct = i / Math.max(1, barCount - 1);
-      const envelope = 0.4 + 0.6 * Math.sin(pct * Math.PI);
+      const envelope = 0.42 + 0.58 * Math.sin(pct * Math.PI);
       const waveA = 0.5 + 0.5 * Math.sin(pct * Math.PI * 2.2 * emo.freq - t * (emo.speed * 1.15));
       const waveB = 0.5 + 0.5 * Math.cos(pct * Math.PI * 4.1 + t * (emo.speed * 0.85));
       const jitterTerm = emo.jitter > 0 ? Math.abs(Math.sin(i * 11.7 + t * 18)) * 0.25 * emo.jitter : 0;
-      const level = clamp((0.18 + (waveA * 0.52 + waveB * 0.3 + jitterTerm) * envelope) * intensity, 0.12, 1);
+      const level = clamp((0.18 + (waveA * 0.52 + waveB * 0.3 + jitterTerm) * envelope) * intensity, 0.1, 1);
       const bh = Math.max(6, level * maxBarH);
       const bx = specStartX + i * (barW + barGap);
       const by = baseY - bh;
@@ -1915,14 +2249,16 @@
       rr(ctx, bx, by, barW, bh, 2.5);
       ctx.fill();
 
+      // Crisp mint peak cap
       ctx.fillStyle = level > 0.75 ? emoColor : mintBar;
       ctx.fillRect(bx, by - 2.5, barW, 2);
     }
 
-    // Multi-harmonic Frequency Wave sweeping across spectrum
-    const waveStartX = specStartX;
-    const waveEndX = specEndX;
-    const waveMidY = baseY - maxBarH * 0.44;
+    // Multi-harmonic Frequency Wave (exact reference oscillation formula)
+    const waveStartX = 16;
+    const waveEndX = width - 16;
+    const waveMidY = height * 0.58;
+
     ctx.save();
     if (typeof ctx.createLinearGradient === 'function') {
       const grad = ctx.createLinearGradient(waveStartX, 0, waveEndX, 0);
@@ -1933,13 +2269,14 @@
     } else {
       ctx.strokeStyle = emoColor;
     }
-    ctx.lineWidth = 2.1;
+
+    ctx.lineWidth = 2.4;
     ctx.shadowColor = emoColor;
-    ctx.shadowBlur = light ? 3 : 9;
+    ctx.shadowBlur = light ? 4 : ((window.innerWidth || 1440) < 768 ? 6 : 12);
     ctx.beginPath();
 
-    const steps = 84;
-    const dynamicAmp = emo.amp * clamp(0.75 + ratio * 0.45, 0.75, 1.3);
+    const steps = 110;
+    const dynamicAmp = emo.amp * clamp(0.75 + ratio * 0.45, 0.75, 1.35);
     for (let i = 0; i <= steps; i += 1) {
       const pct = i / steps;
       const x = waveStartX + (waveEndX - waveStartX) * pct;
@@ -1962,675 +2299,899 @@
     ctx.stroke();
     ctx.restore();
 
-    // Smoothly Lerped 8-Emotion Stickman centered inside the radar reticle
-    drawStickmanLerped(ctx, reticleCx, baseY, emoKey, t, dt, emoColor);
+    // Draw Exact Luminous Stickman on the left-center stage
+    drawStickman(ctx, Math.min(62, width * 0.2), baseY, emoKey, t, emoColor);
+
     ctx.restore();
   }
 
-  function updateBehavioralUI() {
+  function updateBehavioralUI(resetToAuto = false) {
+    if (resetToAuto) {
+      behavioralState.selectedMode = 'auto';
+    }
     const emoKey = getActiveEmotionKey();
-    const emo = EMOTIONS[emoKey] || EMOTIONS.happy;
+    const emo = EMOTIONS[emoKey];
     const { color: emoColor } = getEmotionColors(emoKey, emo);
     const { ratio } = getBehavioralMetrics();
     const pctLevel = Math.min(999, Math.round(ratio * 100));
 
-    const pill = $('#emotion-status-pill');
-    const dotEl = $('#emotion-dot');
-    const labelEl = $('#emotion-status-label');
-    const hzEl = $('#frequency-hz-badge');
-    const lvlEl = $('#frequency-level-badge');
-    const insightEl = $('#frequency-insight');
-    const bodyEl = $('#frequency-body-cue');
-    const gestureEl = $('#frequency-gesture-cue');
+    const statusPill = $('#emotion-status-pill');
+    const statusDot = $('#emotion-dot');
+    const statusText = $('#emotion-status-text');
+    const waveHzLabel = $('#wave-hz-label');
+    const levelBadge = $('#freq-level-badge');
+    const insightEl = $('#emotion-insight');
+    const bodyCueEl = $('#emotion-body-cue');
+    const gestureCueEl = $('#emotion-gesture-cue');
 
-    if (pill) {
-      pill.style.borderColor = emoColor;
-      pill.style.color = emoColor;
+    if (statusText) statusText.textContent = `STATE: ${emo.label}`;
+    if (statusPill) {
+      statusPill.style.borderColor = emoColor;
+      statusPill.style.color = emoColor;
     }
-    if (dotEl) dotEl.style.backgroundColor = emoColor;
-    if (labelEl) labelEl.textContent = `STATE: ${emo.label}`;
-    if (hzEl) hzEl.textContent = emo.hz;
-    if (lvlEl) {
-      lvlEl.textContent = `LVL ${pctLevel}%`;
-      lvlEl.style.color = emoColor;
+    if (statusDot) statusDot.style.backgroundColor = emoColor;
+    if (waveHzLabel) waveHzLabel.textContent = emo.hz;
+    if (levelBadge) {
+      levelBadge.textContent = `LVL ${pctLevel}%`;
+      levelBadge.style.color = emoColor;
     }
     if (insightEl) insightEl.textContent = emo.insight;
-    if (bodyEl) bodyEl.textContent = emo.bodyCue;
-    if (gestureEl) gestureEl.textContent = emo.gestureCue;
+    if (bodyCueEl) bodyCueEl.textContent = emo.bodyCue;
+    if (gestureCueEl) gestureCueEl.textContent = emo.gestureCue;
 
-    $$('#frequency-pills .emotion-pill').forEach((btn) => {
-      const active = btn.dataset.emotion === behavioralState.selectedMode;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-pressed', String(active));
-      btn.style.borderColor = active ? emoColor : '';
-      btn.style.color = active ? emoColor : '';
+    $$('.emotion-pill').forEach((btn) => {
+      const isMatch = btn.dataset.emotion === behavioralState.selectedMode;
+      btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+      btn.classList.toggle('active', isMatch);
+      btn.style.borderColor = isMatch ? emoColor : '';
+      btn.style.color = isMatch ? emoColor : '';
     });
+
+    if (reducedMotionQuery.matches) {
+      drawWaveformAndStickman();
+    }
   }
 
-  function initBehavioralPanel() {
-    const canvas = $('#waveform-stickman-canvas');
+  function initBehavioralFrequency() {
+    const waveCanvas = $('#waveform-stickman-canvas');
     const stage = $('#frequency-canvas-stage');
-    if (!canvas || !stage) return;
+    if (!waveCanvas) return;
 
-    $$('#frequency-pills .emotion-pill').forEach((btn) => {
+    $$('.emotion-pill').forEach((btn) => {
       btn.addEventListener('click', () => {
         behavioralState.selectedMode = btn.dataset.emotion || 'auto';
-        updateBehavioralUI();
-        drawWaveformAndStickman(0.05);
+        updateBehavioralUI(false);
+        drawWaveformAndStickman();
       });
     });
 
     if ('IntersectionObserver' in window) {
-      const io = new IntersectionObserver(
+      const obs = new IntersectionObserver(
         (entries) => {
           behavioralState.isVisible = Boolean(entries[0]?.isIntersecting);
         },
         { threshold: 0.05 },
       );
-      io.observe(canvas);
+      obs.observe(waveCanvas);
     }
 
-    if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(() => drawWaveformAndStickman(0.016));
+    const redrawWave = () => drawWaveformAndStickman();
+    if (stage && typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(redrawWave);
       ro.observe(stage);
     }
+    window.addEventListener('resize', redrawWave, { passive: true });
+    window.addEventListener('orientationchange', redrawWave, { passive: true });
 
-    updateBehavioralUI();
-    drawWaveformAndStickman(0.016);
+    updateBehavioralUI(false);
 
-    if (reducedMotionQuery.matches || typeof window.requestAnimationFrame !== 'function') return;
+    if (reducedMotionQuery.matches) {
+      drawWaveformAndStickman();
+      return;
+    }
 
-    const tick = (ts) => {
-      behavioralState.rafId = window.requestAnimationFrame(tick);
+    function tick(ts) {
+      behavioralState.rafId = requestAnimationFrame(tick);
       if (!behavioralState.isVisible || document.hidden) return;
       const dt = Math.min(0.05, (ts - behavioralState.lastTs) / 1000 || 0.016);
       behavioralState.lastTs = ts;
       behavioralState.time += dt;
-      drawWaveformAndStickman(dt);
-    };
-    behavioralState.rafId = window.requestAnimationFrame(tick);
+      drawWaveformAndStickman();
+    }
+
+    behavioralState.rafId = requestAnimationFrame(tick);
+  }
+
+  function renderAll(forceComboReplay = false) {
+    renderMetricsAndInsight();
+    renderCategoryRail();
+    renderExpenseList(true);
+    renderBreakdown();
+    renderComboChart(forceComboReplay);
+    updateBehavioralUI(forceComboReplay);
   }
 
   /* ========================================================================
-     NAVIGATION TABS WITH SLIDING UNDERLINE INDICATOR & SCROLL PROGRESS
+     FORMS, MODALS & CSV EXPORT
      ======================================================================== */
-  function positionTabIndicator(trackEl, indicatorEl, activeBtn) {
-    if (!trackEl || !indicatorEl || !activeBtn) return;
-    indicatorEl.style.width = `${activeBtn.offsetWidth}px`;
-    indicatorEl.style.transform = `translate3d(${activeBtn.offsetLeft}px, 0, 0)`;
+
+  function openInlineExpenseForm(expense = null) {
+    expenseForm.reset();
+    showFormError('#expense-form-error', '');
+
+    const ym = monthInput.value || currentMonth();
+    const defaultDate = ym === currentMonth() ? todayDate() : `${ym}-01`;
+
+    $('#expense-id').value = expense ? String(expense.id) : '';
+    $('#form-mode-kicker').textContent = expense ? 'ENTRY TERMINAL // EDIT RECORD' : 'ENTRY TERMINAL // NEW RECORD';
+    $('#expense-form-heading').textContent = expense ? `Edit "${expense.title}"` : 'Record an expense';
+    $('#submit-expense-label').textContent = expense ? 'Update record' : 'Save record';
+
+    $('#expense-title').value = expense?.title || '';
+    $('#expense-amount').value = expense ? Number(expense.amount).toFixed(2) : '';
+    $('#expense-date').value = expense?.expense_date || defaultDate;
+    $('#expense-category').value = expense?.category || 'Food & drink';
+    $('#expense-notes').value = expense?.notes || '';
+
+    inlineFormPanel.hidden = false;
+    toggleInlineFormBtn.setAttribute('aria-expanded', 'true');
+    inlineFormPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => $('#expense-title')?.focus(), 140);
   }
 
-  function syncTabIndicators() {
-    const desktopTrack = $('#nav-tabs-track');
-    const desktopInd = $('#nav-tab-indicator');
-    const activeDesktop = desktopTrack?.querySelector(`.nav-tab[data-view="${state.activeView}"]`);
-    positionTabIndicator(desktopTrack, desktopInd, activeDesktop);
-
-    const mobileTrack = $('#mobile-tabs-track');
-    const mobileInd = $('#mobile-tab-indicator');
-    const activeMobile = mobileTrack?.querySelector(`.mobile-tab[data-view="${state.activeView}"]`);
-    positionTabIndicator(mobileTrack, mobileInd, activeMobile);
+  function closeInlineExpenseForm() {
+    inlineFormPanel.hidden = true;
+    toggleInlineFormBtn.setAttribute('aria-expanded', 'false');
+    expenseForm.reset();
+    $('#expense-id').value = '';
+    showFormError('#expense-form-error', '');
   }
 
-  function setActiveView(viewName) {
-    const valid = ['overview', 'metrics', 'ledger', 'breakdown', 'tools', 'team'];
-    state.activeView = valid.includes(viewName) ? viewName : 'overview';
-
-    $$('.nav-tab, .mobile-tab').forEach((btn) => {
-      const active = btn.dataset.view === state.activeView;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-selected', String(active));
-    });
-
-    const isOverview = state.activeView === 'overview';
-    const hero = $('#hero');
-    if (hero) hero.hidden = !isOverview;
-
-    $$('[data-section]').forEach((sec) => {
-      const key = sec.dataset.section;
-      if (key === 'overview') return;
-      sec.hidden = !isOverview && key !== state.activeView;
-      if (!sec.hidden) {
-        sec.querySelectorAll('[data-reveal]').forEach((el) => el.classList.add('is-visible'));
-      }
-    });
-
-    syncTabIndicators();
-    window.scrollTo({ top: 0, behavior: reducedMotionQuery.matches ? 'auto' : 'smooth' });
-
-    // Re-measure canvases when switching into Breakdown or Overview
-    if (isOverview || state.activeView === 'breakdown') {
-      setTimeout(() => {
-        paintComboFrame(comboState.u);
-        drawWaveformAndStickman(0.016);
-      }, 40);
-    }
-  }
-
-  function initNavigationAndScroll() {
-    $$('.nav-tab, .mobile-tab').forEach((btn) => {
-      btn.addEventListener('click', () => setActiveView(btn.dataset.view));
-    });
-
-    $('[data-nav-view="overview"]')?.addEventListener('click', (event) => {
-      event.preventDefault();
-      setActiveView('overview');
-    });
-
-    window.addEventListener('resize', syncTabIndicators, { passive: true });
-    setTimeout(syncTabIndicators, 60);
-
-    // 2px Luminous Scroll Progress Hairline
-    const progressBar = $('#scroll-progress-bar');
-    if (progressBar) {
-      let ticking = false;
-      const updateScroll = () => {
-        ticking = false;
-        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-        const ratio = clamp(window.scrollY / maxScroll, 0, 1);
-        progressBar.style.transform = `scaleX(${ratio.toFixed(4)})`;
-      };
-      window.addEventListener('scroll', () => {
-        if (!ticking) {
-          ticking = true;
-          window.requestAnimationFrame(updateScroll);
-        }
-      }, { passive: true });
-      updateScroll();
-    }
-
-    // Cross-platform IntersectionObserver reveals (threshold: 0.05)
-    const revealEls = $$('[data-reveal]');
-    if ('IntersectionObserver' in window && !reducedMotionQuery.matches) {
-      const observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('is-visible');
-              observer.unobserve(entry.target);
-            }
-          });
-        },
-        { threshold: 0.05 },
-      );
-      revealEls.forEach((el) => observer.observe(el));
-      // Guarantee above-the-fold and mobile elements never remain hidden
-      setTimeout(() => {
-        revealEls.forEach((el) => {
-          const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : { top: 0 };
-          if (rect.top < (window.innerHeight || 900) * 1.15) {
-            el.classList.add('is-visible');
-          }
-        });
-      }, 350);
+  function openBudgetDialog() {
+    showFormError('#budget-form-error', '');
+    $('#budget-input').value = Number(state.budget || 0).toFixed(2);
+    if (typeof budgetDialog.showModal === 'function') {
+      budgetDialog.showModal();
     } else {
-      revealEls.forEach((el) => el.classList.add('is-visible'));
+      budgetDialog.setAttribute('open', '');
     }
+    $('#budget-input')?.focus();
   }
 
-  /* ========================================================================
-     MODALS, INLINE BUDGET EDIT, PRESETS, TOOLS & GLASS TOASTS
-     ======================================================================== */
-  function showToast(message, tone = 'mint', options = {}) {
-    const region = $('#toast-region');
-    if (!region) return;
+  function csvSafeCell(value) {
+    const raw = String(value ?? '');
+    const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
 
-    const pill = document.createElement('div');
-    pill.className = 'toast-pill';
-    pill.dataset.tone = tone;
-
-    const msgWrap = document.createElement('span');
-    msgWrap.className = 'toast-msg';
-    const dotEl = document.createElement('span');
-    dotEl.className = 'toast-dot';
-    const textSpan = document.createElement('span');
-    textSpan.textContent = message;
-    msgWrap.append(dotEl, textSpan);
-    pill.appendChild(msgWrap);
-
-    if (options.undoLabel && typeof options.onUndo === 'function') {
-      const undoBtn = document.createElement('button');
-      undoBtn.type = 'button';
-      undoBtn.className = 'toast-undo-btn';
-      undoBtn.textContent = options.undoLabel;
-      undoBtn.addEventListener('click', () => {
-        pill.remove();
-        options.onUndo();
-      });
-      pill.appendChild(undoBtn);
+  function exportCsv() {
+    const rows = getFilteredExpenses();
+    if (!rows.length) {
+      announce('No transactions available to export.');
+      return;
     }
 
-    region.appendChild(pill);
-    const ttl = options.undoLabel ? 5200 : 3000;
-    setTimeout(() => {
-      pill.classList.add('is-leaving');
-      setTimeout(() => pill.remove(), 220);
-    }, ttl);
-  }
+    const header = ['Date', 'Title', 'Category', 'Amount (INR)', 'Notes'];
+    const lines = [
+      header.map(csvSafeCell).join(','),
+      ...rows.map((item) => [
+        item.expense_date,
+        item.title,
+        item.category,
+        Number(item.amount).toFixed(2),
+        item.notes || '',
+      ].map(csvSafeCell).join(',')),
+    ];
 
-  function openModal(id) {
-    const el = $(`#${id}`);
-    if (el) el.hidden = false;
-  }
-
-  function closeModal(id) {
-    const el = $(`#${id}`);
-    if (el) el.hidden = true;
-  }
-
-  function setModalCategory(cat) {
-    const clean = CATEGORIES.includes(cat) ? cat : 'Food';
-    const hiddenInput = $('#expense-category-input');
-    if (hiddenInput) hiddenInput.value = clean;
-    $$('#modal-cat-pills .modal-cat-pill').forEach((btn) => {
-      const sel = btn.dataset.cat === clean;
-      btn.classList.toggle('is-selected', sel);
-      btn.setAttribute('aria-checked', String(sel));
-    });
-  }
-
-  function openExpenseModal(existing = null) {
-    const errEl = $('#expense-form-error');
-    if (errEl) {
-      errEl.hidden = true;
-      errEl.textContent = '';
-    }
-
-    const idInput = $('#expense-id-input');
-    const titleInput = $('#expense-title-input');
-    const amountInput = $('#expense-amount-input');
-    const dateInput = $('#expense-date-input');
-    const notesInput = $('#expense-notes-input');
-    const kicker = $('#expense-modal-kicker');
-    const modalTitle = $('#expense-modal-title');
-    const submitBtn = $('#expense-submit-btn');
-
-    if (existing) {
-      if (idInput) idInput.value = String(existing.id);
-      if (titleInput) titleInput.value = existing.title || '';
-      if (amountInput) amountInput.value = String(existing.amount || '');
-      if (dateInput) dateInput.value = existing.expense_date || getTodayISO(state.activeMonth);
-      if (notesInput) notesInput.value = existing.notes || '';
-      setModalCategory(existing.category);
-      if (kicker) kicker.textContent = 'EDIT ENTRY // LOCAL VAULT';
-      if (modalTitle) modalTitle.textContent = 'Edit Expense';
-      if (submitBtn) submitBtn.textContent = 'Update Entry';
-    } else {
-      if (idInput) idInput.value = '';
-      if (titleInput) titleInput.value = '';
-      if (amountInput) amountInput.value = '';
-      if (dateInput) dateInput.value = getTodayISO(state.activeMonth);
-      if (notesInput) notesInput.value = '';
-      setModalCategory('Food');
-      if (kicker) kicker.textContent = 'NEW ENTRY // LOCAL VAULT';
-      if (modalTitle) modalTitle.textContent = 'Record Expense';
-      if (submitBtn) submitBtn.textContent = 'Save to Local Vault';
-    }
-
-    openModal('expense-modal');
-    setTimeout(() => titleInput?.focus(), 40);
-  }
-
-  function openBudgetModal() {
-    const errEl = $('#budget-form-error');
-    if (errEl) {
-      errEl.hidden = true;
-      errEl.textContent = '';
-    }
-    const label = $('#budget-month-label');
-    if (label) label.textContent = MONTH_LABELS[state.activeMonth] || state.activeMonth;
-    const input = $('#budget-amount-input');
-    if (input) input.value = String(round2(state.budget));
-    openModal('budget-modal');
-    setTimeout(() => input?.focus(), 40);
-  }
-
-  function downloadBlob(filename, content, mimeType) {
-    const blob = new Blob([content], { type: mimeType });
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const link = document.createElement('a');
+    link.href = url;
+    const ym = monthInput.value || currentMonth();
+    const catSlug = state.activeCategory === 'ALL' ? 'all' : state.activeCategory.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    link.download = `spendbook-expenses-${ym}-${catSlug}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    announce(`Exported ${rows.length} transactions to CSV.`);
   }
 
-  function initInteractions() {
-    // Month Selector Dropdown
-    $('#month-select')?.addEventListener('change', (event) => {
-      state.activeMonth = event.target.value || DEFAULT_MONTH;
-      state.activeCategory = 'All';
-      loadDashboard(true);
-      showToast(`Viewing ${MONTH_LABELS[state.activeMonth] || state.activeMonth}`, 'violet');
-    });
-
-    // Primary & Secondary CTAs
-    $('#open-expense-btn')?.addEventListener('click', () => openExpenseModal(null));
-    $('#ledger-add-btn')?.addEventListener('click', () => openExpenseModal(null));
-    $('#empty-record-btn')?.addEventListener('click', () => openExpenseModal(null));
-    $('#open-budget-btn')?.addEventListener('click', openBudgetModal);
-
-    // One-Tap Demo Presets
-    $$('.preset-pill').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const title = btn.dataset.presetTitle || 'Quick Expense';
-        const category = btn.dataset.presetCategory || 'Other';
-        const amount = Number(btn.dataset.presetAmount || 0);
-        const notes = btn.dataset.presetNotes || 'One-tap preset';
-        if (amount <= 0) return;
-        await saveExpense(null, {
-          title,
-          category,
-          amount,
-          expense_date: getTodayISO(state.activeMonth === 'all' ? DEFAULT_MONTH : state.activeMonth),
-          notes,
-        });
-        showToast(`Recorded ${formatINR(amount)} · ${title}`, 'mint');
-      });
-    });
-
-    // Inline Budget Editor on Runway Card
-    const displayWrap = $('#inline-budget-display');
-    const inlineForm = $('#inline-budget-form');
-    const inlineInput = $('#inline-budget-input');
-
-    const closeInlineBudget = () => {
-      if (inlineForm) inlineForm.hidden = true;
-      if (displayWrap) displayWrap.hidden = false;
-    };
-
-    $('#inline-budget-trigger')?.addEventListener('click', () => {
-      if (displayWrap) displayWrap.hidden = true;
-      if (inlineForm) inlineForm.hidden = false;
-      if (inlineInput) {
-        inlineInput.value = String(round2(state.budget));
-        inlineInput.focus();
-        inlineInput.select();
-      }
-    });
-
-    $('#inline-budget-cancel')?.addEventListener('click', closeInlineBudget);
-
-    inlineForm?.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      try {
-        await saveBudgetCap(inlineInput?.value);
-        closeInlineBudget();
-        showToast(`Budget limit updated to ${formatINR(state.budget)}`, 'mint');
-      } catch (err) {
-        showToast(err.message || 'Invalid budget amount', 'coral');
-      }
-    });
-
-    // Search & Sort Controls
-    $('#ledger-search-input')?.addEventListener('input', (event) => {
-      state.searchQuery = event.target.value || '';
-      renderLedger();
-      renderComboChart(false);
-    });
-
-    $('#ledger-sort-select')?.addEventListener('change', (event) => {
-      state.sortBy = event.target.value || 'newest';
-      renderLedger();
-    });
-
-    $('#empty-clear-filters-btn')?.addEventListener('click', () => {
-      state.activeCategory = 'All';
-      state.searchQuery = '';
-      const searchEl = $('#ledger-search-input');
-      if (searchEl) searchEl.value = '';
-      renderLedger();
-      renderComboChart(true);
-    });
-
-    // Modal Category Selector Pills
-    $$('#modal-cat-pills .modal-cat-pill').forEach((btn) => {
-      btn.addEventListener('click', () => setModalCategory(btn.dataset.cat));
-    });
-
-    // Modal Budget Quick Chips
-    $$('[data-budget-preset]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const input = $('#budget-amount-input');
-        if (input) input.value = btn.dataset.budgetPreset;
-      });
-    });
-
-    // Close Modals via Button or Backdrop
-    $$('[data-close-modal]').forEach((btn) => {
-      btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
-    });
-    $$('.modal-backdrop').forEach((backdrop) => {
-      backdrop.addEventListener('click', (event) => {
-        if (event.target === backdrop) closeModal(backdrop.id);
-      });
-    });
-
-    // Record / Edit Expense Form Submit
-    $('#expense-form')?.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const errEl = $('#expense-form-error');
-      const id = $('#expense-id-input')?.value || '';
-      const title = ($('#expense-title-input')?.value || '').trim();
-      const amount = Number($('#expense-amount-input')?.value || 0);
-      const expenseDate = $('#expense-date-input')?.value || '';
-      const category = $('#expense-category-input')?.value || 'Food';
-      const notes = ($('#expense-notes-input')?.value || '').trim();
-
-      if (!title) {
-        if (errEl) {
-          errEl.textContent = 'Please enter a description or merchant name.';
-          errEl.hidden = false;
-        }
-        return;
-      }
-      if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) {
-        if (errEl) {
-          errEl.textContent = 'Please enter a valid rupee amount above ₹0.';
-          errEl.hidden = false;
-        }
-        return;
-      }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) {
-        if (errEl) {
-          errEl.textContent = 'Please select a valid transaction date.';
-          errEl.hidden = false;
-        }
-        return;
-      }
-
-      await saveExpense(id || null, {
-        title,
-        category,
-        amount,
-        expense_date: expenseDate,
-        notes,
-      });
-      closeModal('expense-modal');
-      showToast(id ? `Updated "${shortenLabel(title, 24)}"` : `Expense recorded · ${formatINR(amount)}`, 'mint');
-    });
-
-    // Budget Modal Form Submit
-    $('#budget-form')?.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const errEl = $('#budget-form-error');
-      const val = $('#budget-amount-input')?.value;
-      try {
-        await saveBudgetCap(val);
-        closeModal('budget-modal');
-        showToast(`Monthly budget set to ${formatINR(state.budget)}`, 'mint');
-      } catch (err) {
-        if (errEl) {
-          errEl.textContent = err.message || 'Enter a valid budget cap.';
-          errEl.hidden = false;
-        }
-      }
-    });
-
-    // Data Vault Tools: Export CSV
-    $('#tool-export-csv')?.addEventListener('click', () => {
-      const items = [...state.expenses].sort((a, b) => String(b.expense_date).localeCompare(String(a.expense_date)));
-      const header = 'Date,Title,Category,Amount_INR';
-      const lines = items.map((item) => [
-        csvSafeCell(item.expense_date),
-        csvSafeCell(item.title),
-        csvSafeCell(item.category),
-        Number(item.amount || 0).toFixed(2),
-      ].join(','));
-      const csv = [header, ...lines].join('\r\n');
-      downloadBlob(`spendbook-ledger-${state.activeMonth}.csv`, csv, 'text/csv;charset=utf-8');
-      showToast(`Exported ${items.length} rows to CSV`, 'mint');
-    });
-
-    // Data Vault Tools: Export JSON Backup
-    $('#tool-export-json')?.addEventListener('click', () => {
-      const vault = readVault();
-      const snapshot = {
-        version: 2,
-        app: 'Spendbook — Expense Ledger',
-        currency: 'INR',
-        budget: state.budget,
-        budgets: vault.budgets,
-        expenses: vault.expenses,
-        exportedAt: new Date().toISOString(),
-      };
-      const stamp = new Date().toISOString().slice(0, 10);
-      downloadBlob(`spendbook-vault-backup-${stamp}.json`, JSON.stringify(snapshot, null, 2), 'application/json');
-      showToast('JSON Vault backup downloaded', 'violet');
-    });
-
-    // Data Vault Tools: Import JSON Backup
-    const importInput = $('#json-import-file');
-    $('#tool-import-json')?.addEventListener('click', () => importInput?.click());
-    importInput?.addEventListener('change', async (event) => {
-      const file = event.target.files?.[0];
-      event.target.value = '';
-      if (!file) return;
-      try {
-        const text = await file.text();
-        if (text.length > 2 * 1024 * 1024) {
-          throw new Error('Backup file exceeds 2MB limit.');
-        }
-        const parsed = JSON.parse(text);
-        if (!parsed || !Array.isArray(parsed.expenses)) {
-          throw new Error('Invalid Spendbook backup: missing expenses array.');
-        }
-
-        let nextId = 500;
-        const sanitizedExpenses = parsed.expenses
-          .filter((item) => item && typeof item === 'object')
-          .map((item) => {
-            const amt = round2(Number(item.amount || 0));
-            if (!Number.isFinite(amt) || amt <= 0 || amt > MAX_AMOUNT) return null;
-            const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(String(item.expense_date || ''))
-              ? String(item.expense_date)
-              : getTodayISO(DEFAULT_MONTH);
-            nextId += 1;
-            return {
-              id: Number.isFinite(Number(item.id)) && Number(item.id) > 0 ? Number(item.id) : nextId,
-              title: String(item.title || 'Imported Entry').trim().slice(0, 120),
-              category: normalizeCategory(item.category),
-              amount: amt,
-              expense_date: dateStr,
-              notes: String(item.notes || '').trim().slice(0, 180),
-            };
-          })
-          .filter(Boolean);
-
-        const budgets = {
-          '2026-12': DEFAULT_BUDGET,
-          '2026-11': DEFAULT_BUDGET,
-          '2026-10': DEFAULT_BUDGET,
-        };
-        if (parsed.budgets && typeof parsed.budgets === 'object') {
-          Object.entries(parsed.budgets).forEach(([k, v]) => {
-            const num = round2(Number(v));
-            if (/^\d{4}-\d{2}$/.test(k) && Number.isFinite(num) && num >= 100) {
-              budgets[k] = num;
-            }
-          });
-        } else if (Number.isFinite(Number(parsed.budget)) && Number(parsed.budget) >= 100) {
-          budgets[DEFAULT_MONTH] = round2(Number(parsed.budget));
-        }
-
-        writeVault({
-          version: 2,
-          currency: 'INR',
-          nextId: nextId + 10,
-          budgets,
-          expenses: sanitizedExpenses,
-        });
-
-        await loadDashboard(true);
-        showToast(`Restored ${sanitizedExpenses.length} transactions from backup`, 'mint');
-      } catch (err) {
-        showToast(err.message || 'Could not import JSON backup', 'coral');
-      }
-    });
-
-    // Data Vault Tools: Reset Demo Data
-    $('#tool-reset-demo')?.addEventListener('click', async () => {
-      const fresh = createStarterVault();
-      writeVault(fresh);
-      state.activeMonth = DEFAULT_MONTH;
-      state.activeCategory = 'All';
-      state.searchQuery = '';
-      const monthSel = $('#month-select');
-      if (monthSel) monthSel.value = DEFAULT_MONTH;
-      const searchEl = $('#ledger-search-input');
-      if (searchEl) searchEl.value = '';
-      behavioralState.selectedMode = 'auto';
-      await loadDashboard(true);
-      showToast('Starter INR demo vault restored', 'violet');
-    });
-
-    // Keyboard Shortcuts: N = Record Expense, Escape = Close Modal / Inline Edit
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') {
-        closeModal('expense-modal');
-        closeModal('budget-modal');
-        closeInlineBudget();
-        return;
-      }
-      if ((event.key === 'n' || event.key === 'N') && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        const tag = (document.activeElement?.tagName || '').toLowerCase();
-        if (['input', 'textarea', 'select'].includes(tag)) return;
-        const expOpen = !$('#expense-modal')?.hidden;
-        const budOpen = !$('#budget-modal')?.hidden;
-        if (!expOpen && !budOpen) {
-          event.preventDefault();
-          openExpenseModal(null);
-        }
-      }
-    });
+  function resetToolbarConfirmButtons() {
+    state.pendingClearMonth = false;
+    state.pendingRestoreDemo = false;
+    clearTimeout(clearConfirmTimer);
+    clearTimeout(demoConfirmTimer);
+    if (clearMonthBtn) {
+      clearMonthBtn.textContent = 'CLEAR MONTH';
+      clearMonthBtn.classList.remove('confirming');
+    }
+    if (resetDemoBtn) {
+      resetDemoBtn.textContent = 'RESTORE DEMO';
+      resetDemoBtn.classList.remove('confirming');
+    }
   }
 
   /* ========================================================================
-     UNIFIED RENDER & BOOTSTRAP
+     EVENT BINDINGS
      ======================================================================== */
-  function renderAll(triggerChartReplay = false) {
-    renderMetrics();
-    renderLedger();
-    renderComboChart(triggerChartReplay);
-    updateBehavioralUI();
-    drawWaveformAndStickman(0.016);
+
+  monthInput.value = currentMonth();
+  monthInput.addEventListener('change', async () => {
+    if (!monthInput.value) {
+      monthInput.value = currentMonth();
+    }
+    state.activeCategory = 'ALL';
+    resetToolbarConfirmButtons();
+    try {
+      await loadDashboard();
+    } catch (error) {
+      setWorkspaceError(error.message || 'Could not load selected month.');
+    }
+  });
+
+  $$('.open-expense-trigger').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (mobileDrawer && !mobileDrawer.hidden) {
+        mobileDrawer.hidden = true;
+        mobileMenuToggle.setAttribute('aria-expanded', 'false');
+      }
+      openInlineExpenseForm();
+    });
+  });
+
+  toggleInlineFormBtn.addEventListener('click', () => {
+    if (inlineFormPanel.hidden) {
+      openInlineExpenseForm();
+    } else {
+      closeInlineExpenseForm();
+    }
+  });
+
+  $('#close-inline-form').addEventListener('click', closeInlineExpenseForm);
+  $('#cancel-expense-btn').addEventListener('click', closeInlineExpenseForm);
+
+  $$('.quick-cat-chip[data-cat]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      $('#expense-category').value = chip.dataset.cat;
+    });
+  });
+
+  $$('.budget-preset').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      $('#budget-input').value = Number(chip.dataset.amount).toFixed(2);
+    });
+  });
+
+  $$('.open-budget-trigger').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (mobileDrawer && !mobileDrawer.hidden) {
+        mobileDrawer.hidden = true;
+        mobileMenuToggle.setAttribute('aria-expanded', 'false');
+      }
+      openBudgetDialog();
+    });
+  });
+
+  $$('.export-csv-trigger').forEach((btn) => {
+    btn.addEventListener('click', exportCsv);
+  });
+
+  $$('.close-dialog').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      btn.closest('dialog')?.close();
+    });
+  });
+
+  budgetDialog.addEventListener('click', (event) => {
+    if (event.target === budgetDialog) {
+      budgetDialog.close();
+    }
+  });
+
+  searchInput.addEventListener('input', () => {
+    state.searchQuery = searchInput.value;
+    state.pendingDeleteId = null;
+    renderExpenseList();
+  });
+
+  sortSelect.addEventListener('change', () => {
+    state.sortBy = sortSelect.value;
+    renderExpenseList();
+  });
+
+  clearFiltersBtn.addEventListener('click', () => {
+    state.activeCategory = 'ALL';
+    state.searchQuery = '';
+    searchInput.value = '';
+    state.pendingDeleteId = null;
+    renderCategoryRail();
+    renderExpenseList();
+  });
+
+  clearMonthBtn.addEventListener('click', async () => {
+    if (state.mode !== 'local') return;
+    if (!state.pendingClearMonth) {
+      resetToolbarConfirmButtons();
+      state.pendingClearMonth = true;
+      clearMonthBtn.textContent = 'CONFIRM CLEAR?';
+      clearMonthBtn.classList.add('confirming');
+      clearConfirmTimer = setTimeout(resetToolbarConfirmButtons, 4000);
+      return;
+    }
+
+    resetToolbarConfirmButtons();
+    const ym = monthInput.value || currentMonth();
+    const vault = readVault();
+    vault.expenses = vault.expenses.filter((item) => !String(item.expense_date || '').startsWith(ym));
+    writeVault(vault);
+    state.activeCategory = 'ALL';
+    state.searchQuery = '';
+    searchInput.value = '';
+    await loadDashboard();
+    announce(`Cleared transactions for ${ym}.`);
+  });
+
+  resetDemoBtn.addEventListener('click', async () => {
+    if (state.mode !== 'local') return;
+    if (!state.pendingRestoreDemo) {
+      resetToolbarConfirmButtons();
+      state.pendingRestoreDemo = true;
+      resetDemoBtn.textContent = 'CONFIRM DEMO?';
+      resetDemoBtn.classList.add('confirming');
+      demoConfirmTimer = setTimeout(resetToolbarConfirmButtons, 4000);
+      return;
+    }
+
+    resetToolbarConfirmButtons();
+    const ym = monthInput.value || currentMonth();
+    const vault = readVault();
+    const preserved = vault.expenses.filter((item) => !String(item.expense_date || '').startsWith(ym));
+    const maxId = preserved.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0);
+    const seeded = createMonthlySeedExpenses(ym, maxId + 1);
+    vault.expenses = [...preserved, ...seeded];
+    vault.nextId = maxId + seeded.length + 1;
+    vault.budgets[ym] = 65000;
+    writeVault(vault);
+    state.activeCategory = 'ALL';
+    state.searchQuery = '';
+    searchInput.value = '';
+    await loadDashboard();
+    announce(`Restored demo ledger for ${ym}.`);
+  });
+
+  expenseForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    showFormError('#expense-form-error', '');
+
+    const id = $('#expense-id').value;
+    const title = $('#expense-title').value.trim();
+    const category = $('#expense-category').value.trim();
+    const rawAmount = $('#expense-amount').value.trim();
+    const amountNum = Number(rawAmount);
+    const expenseDate = $('#expense-date').value;
+    const notes = $('#expense-notes').value.trim();
+
+    if (!title) {
+      showFormError('#expense-form-error', 'Enter an expense title.');
+      return;
+    }
+    if (!category) {
+      showFormError('#expense-form-error', 'Choose or enter a category.');
+      return;
+    }
+    if (!Number.isFinite(amountNum) || amountNum <= 0) {
+      showFormError('#expense-form-error', 'Amount must be greater than zero.');
+      return;
+    }
+    if (amountNum > MAX_AMOUNT) {
+      showFormError('#expense-form-error', `Amount cannot exceed ${formatCurrency(MAX_AMOUNT)}.`);
+      return;
+    }
+    if (hasMoreThanTwoDecimals(rawAmount)) {
+      showFormError('#expense-form-error', 'Amount can have at most two decimal places.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) {
+      showFormError('#expense-form-error', 'Select a valid date.');
+      return;
+    }
+
+    const payload = {
+      title,
+      category,
+      amount: rawAmount,
+      expense_date: expenseDate,
+      notes,
+    };
+
+    try {
+      await saveExpenseRecord(id, payload);
+      monthInput.value = expenseDate.slice(0, 7);
+
+      // Ensure the newly saved transaction is immediately visible in the ledger
+      if (state.activeCategory !== 'ALL' && state.activeCategory !== category) {
+        state.activeCategory = 'ALL';
+      }
+      if (state.searchQuery.trim()) {
+        const q = state.searchQuery.trim().toLowerCase();
+        const matchesNew = [title, category, notes, expenseDate].some((v) => String(v).toLowerCase().includes(q));
+        if (!matchesNew) {
+          state.searchQuery = '';
+          searchInput.value = '';
+        }
+      }
+
+      closeInlineExpenseForm();
+      await loadDashboard();
+      announce(id ? 'Transaction updated.' : 'Transaction logged to ledger.');
+    } catch (error) {
+      showFormError('#expense-form-error', error.message || 'Could not save transaction.');
+    }
+  });
+
+  budgetForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    showFormError('#budget-form-error', '');
+
+    const rawAmount = $('#budget-input').value.trim();
+    const amountNum = Number(rawAmount);
+    if (!Number.isFinite(amountNum) || amountNum < 0) {
+      showFormError('#budget-form-error', 'Budget amount cannot be negative.');
+      return;
+    }
+    if (amountNum > MAX_AMOUNT) {
+      showFormError('#budget-form-error', `Budget cannot exceed ${formatCurrency(MAX_AMOUNT)}.`);
+      return;
+    }
+    if (hasMoreThanTwoDecimals(rawAmount)) {
+      showFormError('#budget-form-error', 'Budget can have at most two decimal places.');
+      return;
+    }
+
+    try {
+      await saveBudgetRecord(monthInput.value || currentMonth(), rawAmount);
+      budgetDialog.close();
+      await loadDashboard();
+      announce('Monthly budget updated.');
+    } catch (error) {
+      showFormError('#budget-form-error', error.message || 'Could not save budget.');
+    }
+  });
+
+  $$('.sign-out').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await apiRequest('/logout', { method: 'POST' });
+        window.location.assign('/login');
+      } catch (error) {
+        setWorkspaceError(error.message || 'Sign out failed.');
+      }
+    });
+  });
+
+  $('#retry-sync').addEventListener('click', init);
+
+  mobileMenuToggle.addEventListener('click', () => {
+    const opening = mobileDrawer.hidden;
+    mobileDrawer.hidden = !opening;
+    mobileMenuToggle.setAttribute('aria-expanded', String(opening));
+  });
+
+  $$('.mobile-link').forEach((link) => {
+    link.addEventListener('click', () => {
+      mobileDrawer.hidden = true;
+      mobileMenuToggle.setAttribute('aria-expanded', 'false');
+    });
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      if (!inlineFormPanel.hidden) {
+        closeInlineExpenseForm();
+      }
+      if (state.pendingDeleteId !== null) {
+        state.pendingDeleteId = null;
+        renderExpenseList();
+      }
+      resetToolbarConfirmButtons();
+    }
+  });
+
+  /* ========================================================================
+     PAGE-OPEN KINETIC INTRO OVERLAY (7.0s ORANGE AVENUE EDITORIAL SEQUENCE)
+     ======================================================================== */
+
+  function initKineticIntroOverlay() {
+    const overlay = $('#kinetic-intro-overlay');
+    if (!overlay) return;
+
+    const skipBtn = $('#skip-intro-btn');
+    const stage = overlay.querySelector ? overlay.querySelector('.kinetic-intro-stage') : $('.kinetic-intro-stage');
+    const kicker = $('#kinetic-intro-kicker');
+    const wave = $('#kinetic-intro-wave');
+    const brandWord = $('#kinetic-brand-word');
+    const shimmerSweep = $('#kinetic-shimmer-sweep');
+    const bar = $('#kinetic-intro-bar');
+    const frags = $$('#kinetic-intro-overlay .intro-frag');
+    const brandChars = $$('#kinetic-brand-word .intro-frag-char');
+
+    let dismissed = false;
+    let activeTimeline = null;
+    let safetyTimer = null;
+
+    function dismissOverlay() {
+      if (dismissed) return;
+      dismissed = true;
+      clearTimeout(safetyTimer);
+      if (activeTimeline && typeof activeTimeline.kill === 'function') {
+        activeTimeline.kill();
+        activeTimeline = null;
+      }
+      document.removeEventListener('keydown', onIntroKeydown);
+      document.body?.classList?.remove('intro-active');
+      overlay.style.pointerEvents = 'none';
+      overlay.style.display = 'none';
+      overlay.hidden = true;
+      overlay.classList.add('is-dismissed');
+    }
+
+    function skipIntro() {
+      if (dismissed) return;
+      if (activeTimeline && typeof activeTimeline.kill === 'function') {
+        activeTimeline.kill();
+        activeTimeline = null;
+      }
+      const gsapLib = window.gsap;
+      if (gsapLib) {
+        overlay.style.pointerEvents = 'none';
+        gsapLib.to(overlay, {
+          opacity: 0,
+          yPercent: -4,
+          duration: 0.3,
+          ease: 'power2.out',
+          force3D: true,
+          onComplete: dismissOverlay,
+        });
+      } else {
+        dismissOverlay();
+      }
+    }
+
+    function onIntroKeydown(event) {
+      if (event.key === 'Escape') {
+        skipIntro();
+      }
+    }
+
+    if (reducedMotionQuery.matches) {
+      dismissOverlay();
+      return;
+    }
+
+    document.body?.classList?.add('intro-active');
+    if (skipBtn) {
+      skipBtn.addEventListener('click', skipIntro);
+    }
+    document.addEventListener('keydown', onIntroKeydown);
+
+    // Hard fail-safe watchdog guarantees overlay can never trap clicks
+    safetyTimer = setTimeout(dismissOverlay, 8400);
+
+    const gsapLib = window.gsap;
+    if (!gsapLib || typeof gsapLib.timeline !== 'function') {
+      overlay.classList.add('is-css-intro');
+      if (brandWord) brandWord.classList.add('is-joined');
+      if (bar) setGpuTransform(bar, 'scaleX(1)');
+      setTimeout(() => {
+        if (!dismissed) overlay.classList.add('is-leaving');
+      }, 6100);
+      setTimeout(dismissOverlay, 7000);
+      return;
+    }
+
+    const vw = window.innerWidth || 1280;
+    const isCompact = vw < 768;
+    const spread = Math.max(0.36, Math.min(1, vw / 1180));
+    const startBlur = isCompact ? 'blur(4px)' : 'blur(6px)';
+
+    // Phase 1 Initial Setup (0.0s): Scattered, rotated, subtly blurred & reversed fragments
+    const fragVectors = frags.map((frag) => {
+      const fx = Number(frag.dataset?.fx || 0) * spread;
+      const fy = Number(frag.dataset?.fy || 0) * spread;
+      const fr = Number(frag.dataset?.fr || 0);
+      const flip = frag.dataset?.flip === '1';
+      gsapLib.set(frag, {
+        x: fx,
+        y: fy,
+        rotation: fr,
+        scaleX: flip ? -1 : 1,
+        opacity: 0.25,
+        filter: startBlur,
+        force3D: true,
+      });
+      return { frag, fx, fy, fr };
+    });
+
+    if (wave) {
+      gsapLib.set(wave, { opacity: 0.2, scaleX: -0.65, y: 24, force3D: true });
+    }
+    if (kicker) {
+      gsapLib.set(kicker, { opacity: 0, y: -10, force3D: true });
+    }
+    if (bar) {
+      gsapLib.set(bar, { scaleX: 0, force3D: true });
+    }
+    if (shimmerSweep) {
+      gsapLib.set(shimmerSweep, { opacity: 0, xPercent: -80, force3D: true });
+    }
+
+    const tl = gsapLib.timeline({
+      onComplete: dismissOverlay,
+    });
+    activeTimeline = tl;
+
+    // Progress timeline runs smoothly across 0.0s -> 6.1s
+    if (bar) {
+      tl.to(bar, { scaleX: 1, duration: 6.1, ease: 'power1.inOut', force3D: true }, 0);
+    }
+    if (kicker) {
+      tl.to(kicker, { opacity: 1, y: 0, duration: 0.85, ease: 'power2.out', force3D: true }, 0.2);
+    }
+
+    // Phase 1 (0.0s -> 1.2s): Slow atmospheric drift of scattered, reversed fragments
+    fragVectors.forEach(({ frag, fx, fy, fr }) => {
+      tl.to(
+        frag,
+        {
+          x: fx * 0.86,
+          y: fy * 0.86,
+          rotation: fr * 0.82,
+          opacity: 0.34,
+          duration: 1.2,
+          ease: 'sine.inOut',
+          force3D: true,
+        },
+        0,
+      );
+    });
+
+    // Phase 2 (1.2s -> 4.6s): Slow 3.4s magnetic convergence into unified Orange Avenue headline
+    if (frags.length) {
+      tl.to(
+        frags,
+        {
+          x: 0,
+          y: 0,
+          rotation: 0,
+          scaleX: 1,
+          opacity: 1,
+          filter: 'blur(0px)',
+          duration: 2.85,
+          stagger: { amount: 0.55, from: 'edges' },
+          ease: 'power3.inOut',
+          force3D: true,
+        },
+        1.2,
+      );
+    }
+
+    if (wave) {
+      tl.to(
+        wave,
+        {
+          opacity: 1,
+          scaleX: 1,
+          y: 0,
+          duration: 2.8,
+          ease: 'power3.inOut',
+          force3D: true,
+        },
+        1.4,
+      );
+    }
+
+    if (brandWord) {
+      tl.call(() => {
+        brandWord.classList.add('is-joined');
+      }, null, 4.45);
+    }
+
+    // Phase 3 (4.6s -> 6.1s): 1.5s hold & luminous mint-to-violet light sweep across Spendbook
+    if (brandChars.length) {
+      tl.to(
+        brandChars,
+        {
+          backgroundPosition: '0% 50%',
+          duration: 1.45,
+          ease: 'power2.inOut',
+        },
+        4.6,
+      );
+    }
+
+    if (shimmerSweep) {
+      tl.to(shimmerSweep, { opacity: 0.85, duration: 0.45, ease: 'power2.out', force3D: true }, 4.6);
+      tl.to(shimmerSweep, { xPercent: 180, duration: 1.4, ease: 'power2.inOut', force3D: true }, 4.6);
+      tl.to(shimmerSweep, { opacity: 0, duration: 0.45, ease: 'power2.in', force3D: true }, 5.55);
+    }
+
+    // Phase 4 (6.1s -> 7.0s): Smooth curtain dissolve to reveal live Spendbook project
+    if (stage) {
+      tl.to(
+        stage,
+        {
+          y: -22,
+          opacity: 0,
+          duration: 0.65,
+          ease: 'power2.inOut',
+          force3D: true,
+        },
+        6.1,
+      );
+    }
+
+    tl.to(
+      overlay,
+      {
+        opacity: 0,
+        yPercent: -5,
+        duration: 0.9,
+        ease: 'power3.inOut',
+        force3D: true,
+      },
+      6.1,
+    );
   }
 
-  async function bootstrap() {
-    initThemeToggle();
-    initNavigationAndScroll();
-    initComboChart();
-    initBehavioralPanel();
-    initInteractions();
+  /* ========================================================================
+     AUTO-PLAYING GSAP CONTINUOUS HORIZONTAL TICKER-TAPE FLOW (ON PAGE LOAD)
+     ======================================================================== */
+
+  function initHorizontalMarquee() {
+    const section = $('#spendbook-marquee');
+    const track = $('#spendbook-marquee-track');
+    if (!section || !track) return;
+
+    if (reducedMotionQuery.matches) {
+      section.classList.add('is-static-fallback');
+      return;
+    }
+
+    const gsapLib = window.gsap;
+    if (!gsapLib) {
+      section.classList.add('is-css-fallback');
+      return;
+    }
+
+    // Smooth entrance reveal immediately when the page opens
+    gsapLib.fromTo(
+      section,
+      { opacity: 0, y: -10 },
+      { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out', force3D: true, clearProps: 'transform' },
+    );
+
+    // Endless, seamless 60fps horizontal ticker-tape loop
+    const marqueeTween = gsapLib.to(track, {
+      xPercent: -50,
+      ease: 'none',
+      repeat: -1,
+      duration: 22,
+      force3D: true,
+    });
+
+    const pauseMarquee = () => {
+      gsapLib.to(marqueeTween, { timeScale: 0, duration: 0.35, ease: 'power2.out', overwrite: true });
+    };
+
+    const resumeMarquee = () => {
+      if (!document.hidden) {
+        gsapLib.to(marqueeTween, { timeScale: 1, duration: 0.45, ease: 'power2.inOut', overwrite: true });
+      }
+    };
+
+    section.addEventListener('pointerenter', pauseMarquee, { passive: true });
+    section.addEventListener('pointerleave', resumeMarquee, { passive: true });
+    section.addEventListener('touchstart', pauseMarquee, { passive: true });
+    section.addEventListener('touchend', resumeMarquee, { passive: true });
+    section.addEventListener('touchcancel', resumeMarquee, { passive: true });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (typeof marqueeTween.pause === 'function') marqueeTween.pause();
+      } else if (typeof marqueeTween.play === 'function') {
+        marqueeTween.play();
+      }
+    });
+  }
+
+  /* === THEME TOGGLE BUTTON START === */
+  /*
+    From Uiverse.io by andrew-demchenk0 - https://uiverse.io/andrew-demchenk0/honest-stingray-90
+    MIT License, Copyright (c) andrew-demchenk0 (A)
+  */
+  const THEME_STORAGE_KEY = 'spendbook_theme_v1';
+
+  function isLightTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'light';
+  }
+
+  function applyTheme(nextTheme, persist = true) {
+    const resolved = nextTheme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', resolved);
+
+    const metaTheme = $('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', resolved === 'light' ? '#ffffff' : '#000000');
+    }
+
+    const toggleInput = $('#theme-toggle-input');
+    if (toggleInput) {
+      toggleInput.checked = resolved === 'dark';
+      toggleInput.setAttribute(
+        'aria-label',
+        resolved === 'dark' ? 'Switch to White Mode' : 'Switch to Black Mode',
+      );
+    }
+
+    if (persist) {
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, resolved);
+      } catch (_error) {
+        // Ignore storage errors in private browsing modes
+      }
+    }
+
+    updateBehavioralUI(false);
+    paintComboFrame(comboState.u);
+    drawWaveformAndStickman();
+  }
+
+  function initThemeToggle() {
+    let initial = document.documentElement.getAttribute('data-theme');
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'light' || saved === 'dark') {
+        initial = saved;
+      }
+    } catch (_error) {
+      // Default to dark mode
+    }
+    applyTheme(initial === 'light' ? 'light' : 'dark', false);
+
+    const toggleInput = $('#theme-toggle-input');
+    if (toggleInput) {
+      toggleInput.addEventListener('change', () => {
+        const next = toggleInput.checked ? 'dark' : 'light';
+        applyTheme(next, true);
+        announce(next === 'light' ? 'Switched to White Mode.' : 'Switched to Black Mode.');
+      });
+    }
+  }
+  /* === THEME TOGGLE BUTTON END === */
+
+  /* ========================================================================
+     BOOTSTRAP
+     ======================================================================== */
+
+  async function init() {
+    setSyncBadge('CONNECTING', 'idle');
     await detectRuntimeMode();
-    await loadDashboard(true);
+    try {
+      await loadDashboard();
+    } catch (error) {
+      setSyncBadge('OFFLINE', 'error');
+      setWorkspaceError(error.message || 'Could not connect to backend.');
+    }
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bootstrap);
-  } else {
-    bootstrap();
-  }
+  initThemeToggle();
+  initKineticIntroOverlay();
+  initScrollMotion();
+  initHorizontalMarquee();
+  initRevealObserver();
+  initHypeInteractions();
+  initComboChart();
+  initBehavioralFrequency();
+  init();
 })();

@@ -1,86 +1,106 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api } from './api';
+import {
+  ArcElement,
+  CategoryScale,
+  Chart as ChartJS,
+  Filler,
+  Legend,
+  LineElement,
+  LinearScale,
+  PointElement,
+  Tooltip,
+} from 'chart.js';
+import { Doughnut, Line } from 'react-chartjs-2';
+import { API_BASE_URL, api } from './api';
 import ComboExpenseChart from './ComboExpenseChart';
 import BehavioralFrequencyPanel from './BehavioralFrequencyPanel';
+import HorizontalTickerMarquee from './HorizontalTickerMarquee';
+import KineticIntroOverlay from './KineticIntroOverlay';
 import ThemeToggleSwitch from './ThemeToggleSwitch';
 
-const STORAGE_KEY = 'spendbook_vault_v2';
-const DEFAULT_MONTH = '2026-12';
-const DEFAULT_BUDGET = 50000;
-const MAX_AMOUNT = 100000000;
-const CATEGORIES = ['Food', 'Bills', 'Travel', 'Tech', 'Other'];
-const TABS = [
-  ['overview', 'Overview'],
-  ['metrics', 'Metrics'],
-  ['ledger', 'Ledger'],
-  ['breakdown', 'Breakdown'],
-  ['tools', 'Tools'],
-  ['team', 'Team'],
-];
-const MONTH_OPTIONS = [
-  ['2026-12', 'December 2026'],
-  ['2026-11', 'November 2026'],
-  ['2026-10', 'October 2026'],
-  ['all', 'All Months'],
-];
-const MONTH_LABELS = Object.fromEntries(MONTH_OPTIONS);
+ChartJS.register(
+  ArcElement,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Filler,
+  Tooltip,
+  Legend,
+);
 
-const inrFormatter = new Intl.NumberFormat('en-IN', {
+const MAX_AMOUNT = 100000000;
+const DEFAULT_CATEGORIES = [
+  'Housing',
+  'Food & drink',
+  'Transport',
+  'Utilities',
+  'Shopping',
+  'Health',
+  'Other',
+];
+
+const CATEGORY_COLORS = {
+  Housing: '#9945ff',
+  'Food & drink': '#14f195',
+  Transport: '#dfcdf5',
+  Utilities: '#55e9ab',
+  Shopping: '#ab66ff',
+  Health: '#f48252',
+  Other: '#8c8c8c',
+};
+
+const PALETTE = ['#14f195', '#9945ff', '#dfcdf5', '#55e9ab', '#ab66ff', '#f48252', '#ff754a'];
+
+const formatter = new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 
-const round2 = (v) => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
-const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-const easeOutExpo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
-
-function formatINR(amount) {
-  const n = Number(amount);
-  return Number.isFinite(n) ? inrFormatter.format(n) : inrFormatter.format(0);
-}
-
-function normalizeCategory(raw) {
-  const s = String(raw || '').trim().toLowerCase();
-  if (!s) return 'Other';
-  if (s.includes('food') || s.includes('drink') || s.includes('coffee') || s.includes('grocer')) return 'Food';
-  if (s.includes('bill') || s.includes('util') || s.includes('rent') || s.includes('hous')) return 'Bills';
-  if (s.includes('travel') || s.includes('transp') || s.includes('metro') || s.includes('cab')) return 'Travel';
-  if (s.includes('tech') || s.includes('dev') || s.includes('hardw') || s.includes('shop')) return 'Tech';
-  if (CATEGORIES.includes(String(raw).trim())) return String(raw).trim();
-  return 'Other';
-}
-
-function formatDateDisplay(isoDate) {
-  const parts = String(isoDate || '').split('-');
-  if (parts.length !== 3) return isoDate || '—';
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return `${parts[2]} ${months[Number(parts[1]) - 1] || parts[1]} ${parts[0]}`;
-}
-
-function getTodayISO(preferredMonth) {
+function todayDate() {
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
-  const todayYm = `${y}-${m}`;
-  if (preferredMonth && preferredMonth !== 'all' && preferredMonth !== todayYm) {
-    const [py, pm] = preferredMonth.split('-').map(Number);
-    const maxD = new Date(py, pm, 0).getDate();
-    return `${preferredMonth}-${String(Math.min(Number(d), maxD)).padStart(2, '0')}`;
-  }
   return `${y}-${m}-${d}`;
 }
 
-function getDaysRemaining(ym) {
-  if (ym === 'all') return 30;
-  const [y, m] = String(ym || DEFAULT_MONTH).split('-').map(Number);
-  if (!y || !m) return 30;
+function todayMonth() {
+  return todayDate().slice(0, 7);
+}
+
+function hasMoreThanTwoDecimals(rawValue) {
+  const str = String(rawValue ?? '').trim();
+  const dot = str.indexOf('.');
+  if (dot === -1) return false;
+  return str.slice(dot + 1).replace(/0+$/, '').length > 2;
+}
+
+function formatCompactCurrency(amount) {
+  const numeric = Number(amount);
+  if (!Number.isFinite(numeric)) return formatter.format(0);
+  const sign = numeric < 0 ? '-' : '';
+  const abs = Math.abs(numeric);
+  if (abs >= 10000000) return `${sign}₹${(abs / 10000000).toFixed(2)}Cr`;
+  if (abs >= 1000000) return `${sign}₹${(abs / 100000).toFixed(2)}L`;
+  return formatter.format(numeric);
+}
+
+function categoryColor(name, idx = 0) {
+  if (CATEGORY_COLORS[name]) return CATEGORY_COLORS[name];
+  return PALETTE[idx % PALETTE.length];
+}
+
+function daysRemainingInMonth(ym) {
+  const [y, m] = String(ym || todayMonth()).split('-').map(Number);
+  if (!y || !m) return 1;
   const totalDays = new Date(y, m, 0).getDate();
-  const now = new Date();
-  const todayYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  return ym === todayYm ? Math.max(1, totalDays - now.getDate() + 1) : totalDays;
+  if (ym === todayMonth()) {
+    return Math.max(1, totalDays - new Date().getDate() + 1);
+  }
+  return totalDays;
 }
 
 function csvSafeCell(value) {
@@ -89,135 +109,102 @@ function csvSafeCell(value) {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-function createStarterVault() {
-  return {
-    version: 2,
-    currency: 'INR',
-    nextId: 400,
-    budgets: {
-      '2026-12': DEFAULT_BUDGET,
-      '2026-11': DEFAULT_BUDGET,
-      '2026-10': DEFAULT_BUDGET,
-    },
-    expenses: [
-      { id: 101, title: 'Fiber Broadband & Power Bill', category: 'Bills', amount: 4250, expense_date: '2026-12-08', notes: '300 Mbps fiber + electricity utility' },
-      { id: 102, title: 'Cloud Server & Dev Tools Suite', category: 'Tech', amount: 3400, expense_date: '2026-12-07', notes: 'Monthly compute & IDE licenses' },
-      { id: 103, title: 'Weekly Fresh Market & Groceries', category: 'Food', amount: 2850, expense_date: '2026-12-06', notes: 'Organic produce, grains, dairy' },
-      { id: 104, title: 'Metro Smart Card & Airport Cab', category: 'Travel', amount: 2150, expense_date: '2026-12-05', notes: 'Transit top-up + express drop' },
-      { id: 105, title: 'Artisan Pour-Over & Team Lunch', category: 'Food', amount: 1250, expense_date: '2026-12-04', notes: 'Roastery sprint review lunch' },
-      { id: 106, title: 'Mechanical Keycaps & USB-C Hub', category: 'Tech', amount: 1100, expense_date: '2026-12-03', notes: 'Desk dock upgrade' },
-      { id: 107, title: 'Gym Pass & Pharmacy Essentials', category: 'Other', amount: 750, expense_date: '2026-12-02', notes: 'Wellness & recovery supplies' },
-      { id: 201, title: 'Apartment Maintenance & Utilities', category: 'Bills', amount: 14800, expense_date: '2026-11-24', notes: 'Monthly society & energy bill' },
-      { id: 202, title: '27-inch 4K Monitor Stand & SSD', category: 'Tech', amount: 9400, expense_date: '2026-11-19', notes: '2TB NVMe backup drive' },
-      { id: 203, title: 'Intercity Flight & Cab Transfers', category: 'Travel', amount: 5600, expense_date: '2026-11-15', notes: 'Conference roundtrip fare' },
-      { id: 204, title: 'Groceries & Pantry Restock', category: 'Food', amount: 3450, expense_date: '2026-11-11', notes: 'Bi-weekly market run' },
-      { id: 205, title: 'Dinner with Co-Builders', category: 'Food', amount: 1950, expense_date: '2026-11-08', notes: 'Release celebration meal' },
-      { id: 206, title: 'Annual Books & Stationery', category: 'Other', amount: 1200, expense_date: '2026-11-04', notes: 'Design systems monographs' },
-      { id: 301, title: 'Broadband, Gas & Electricity', category: 'Bills', amount: 9800, expense_date: '2026-10-25', notes: 'Consolidated monthly utilities' },
-      { id: 302, title: 'Supermarket & Fresh Produce', category: 'Food', amount: 5400, expense_date: '2026-10-20', notes: 'Monthly staples & fruits' },
-      { id: 303, title: 'Audio Interface & Cables', category: 'Tech', amount: 4600, expense_date: '2026-10-14', notes: 'Studio mic desk setup' },
-      { id: 304, title: 'Train Tickets & City Commute', category: 'Travel', amount: 3100, expense_date: '2026-10-09', notes: 'Weekend rail booking' },
-      { id: 305, title: 'Health Checkup & Vitamins', category: 'Other', amount: 2000, expense_date: '2026-10-03', notes: 'Preventive diagnostics' },
-    ],
-  };
+const emptyExpenseForm = {
+  id: '',
+  title: '',
+  category: 'Food & drink',
+  amount: '',
+  expense_date: todayDate(),
+  notes: '',
+};
+
+const CONTOUR_OFFSETS = [
+  { x: -55, y: -33, stroke: 'rgba(153, 69, 255, 0.12)', width: 1.2 },
+  { x: -45, y: -27, stroke: 'rgba(255, 255, 255, 0.08)', width: 1 },
+  { x: -35, y: -21, stroke: 'rgba(255, 255, 255, 0.08)', width: 1 },
+  { x: -25, y: -15, stroke: 'rgba(20, 241, 149, 0.10)', width: 1.1 },
+  { x: -15, y: -9, stroke: 'rgba(255, 255, 255, 0.08)', width: 1 },
+  { x: -5, y: -3, stroke: 'rgba(255, 255, 255, 0.09)', width: 1 },
+  { x: 5, y: 3, stroke: 'rgba(153, 69, 255, 0.12)', width: 1.15 },
+  { x: 15, y: 9, stroke: 'rgba(255, 255, 255, 0.08)', width: 1 },
+  { x: 25, y: 15, stroke: 'rgba(255, 255, 255, 0.09)', width: 1 },
+  { x: 35, y: 21, stroke: 'rgba(20, 241, 149, 0.12)', width: 1.15 },
+  { x: 45, y: 27, stroke: 'rgba(255, 255, 255, 0.10)', width: 1 },
+  { x: 55, y: 33, stroke: 'rgba(255, 255, 255, 0.12)', width: 1.2 },
+];
+
+const CORE_TEAM = [
+  {
+    index: '01 // CORE',
+    initial: 'S',
+    name: 'Suvadeep',
+    badge: 'CORE BUILDER',
+    bio: 'Co-creator of Spendbook, shaping how every rupee gets logged, filtered, and understood.',
+    delay: 0,
+    isCreator: false,
+  },
+  {
+    index: '02 // CREATOR',
+    initial: 'T',
+    name: 'Tushar',
+    role: 'Founder & Lead Architect',
+    badge: 'PROJECT CREATOR',
+    bio: 'Creator of Spendbook, architecting the precision paise engine, luminous interface, and real-time budget telemetry.',
+    delay: 100,
+    isCreator: true,
+  },
+  {
+    index: '03 // CORE',
+    initial: 'U',
+    name: 'Utsab',
+    badge: 'CORE BUILDER',
+    bio: 'Co-creator of Spendbook, pushing every release toward sharper insight and smoother flow.',
+    delay: 200,
+    isCreator: false,
+  },
+];
+
+const KINETIC_STREAKS = [
+  { y: '12%', w: '34vw', dur: '7.5s', delay: '-1.2s', peak: 0.55, violet: false },
+  { y: '24%', w: '46vw', dur: '10s', delay: '-6s', peak: 0.6, violet: true },
+  { y: '39%', w: '28vw', dur: '6.4s', delay: '-3.4s', peak: 0.45, violet: false },
+  { y: '55%', w: '40vw', dur: '8.8s', delay: '-0.6s', peak: 0.5, violet: true },
+  { y: '68%', w: '52vw', dur: '11.5s', delay: '-8s', peak: 0.58, violet: false },
+  { y: '83%', w: '30vw', dur: '7s', delay: '-4.6s', peak: 0.45, violet: true },
+];
+
+function BrandGlyph() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4 16.5L7.6 13H20L16.4 16.5H4Z" fill="#14f195" />
+      <path d="M4 11.75L7.6 8.25H20L16.4 11.75H4Z" fill="#ffffff" fillOpacity="0.92" />
+      <path d="M4 7L7.6 3.5H20L16.4 7H4Z" fill="#9945ff" />
+    </svg>
+  );
 }
 
-function readLocalVault() {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.expenses) && parsed.budgets) return parsed;
-    }
-  } catch (_err) {
-    // ignore
-  }
-  const starter = createStarterVault();
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(starter));
-  } catch (_err) {
-    // ignore
-  }
-  return starter;
-}
-
-function writeLocalVault(vault) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(vault));
-  } catch (_err) {
-    // ignore
-  }
-}
-
-function useAnimatedNumber(target, formatterFn) {
-  const [display, setDisplay] = useState(() => formatterFn(target));
-  const prevRef = useRef(0);
-
-  useEffect(() => {
-    const next = Number.isFinite(Number(target)) ? Number(target) : 0;
-    const startVal = prevRef.current;
-    prevRef.current = next;
-
-    const reduced = typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || Math.abs(next - startVal) < 0.005) {
-      setDisplay(formatterFn(next));
-      return undefined;
-    }
-
-    let rafId = null;
-    const startTs = performance.now();
-    const tick = (now) => {
-      const t = clamp((now - startTs) / 500, 0, 1);
-      const val = startVal + (next - startVal) * easeOutExpo(t);
-      setDisplay(t >= 1 ? formatterFn(next) : formatterFn(val));
-      if (t < 1) rafId = window.requestAnimationFrame(tick);
-    };
-    rafId = window.requestAnimationFrame(tick);
-    return () => {
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-    };
-  }, [target, formatterFn]);
-
-  return display;
-}
-
-export default function App() {
-  const [vaultMode, setVaultMode] = useState('local');
-  const [activeView, setActiveView] = useState('overview');
-  const [activeMonth, setActiveMonth] = useState(DEFAULT_MONTH);
-  const [vault, setVault] = useState(() => readLocalVault());
-  const [apiExpenses, setApiExpenses] = useState(null);
-  const [apiBudget, setApiBudget] = useState(null);
-
-  const [activeCategory, setActiveCategory] = useState('All');
+function App() {
+  const [activeMonth, setActiveMonth] = useState(todayMonth());
+  const [summary, setSummary] = useState(null);
+  const [expenses, setExpenses] = useState([]);
+  const [budgetAmount, setBudgetAmount] = useState('0');
+  const [expenseForm, setExpenseForm] = useState(emptyExpenseForm);
+  const [activeCategory, setActiveCategory] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState('newest');
-  const [animTick, setAnimTick] = useState(1);
-
-  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [categoryChart, setCategoryChart] = useState({ labels: [], values: [] });
+  const [historyChart, setHistoryChart] = useState({ labels: [], totals: [], budgets: [] });
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  const [formOpen, setFormOpen] = useState(false);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
-  const [inlineBudgetOpen, setInlineBudgetOpen] = useState(false);
-  const [inlineBudgetVal, setInlineBudgetVal] = useState(String(DEFAULT_BUDGET));
-
-  const [formState, setFormState] = useState({
-    id: '',
-    title: '',
-    amount: '',
-    category: 'Food',
-    expense_date: getTodayISO(DEFAULT_MONTH),
-    notes: '',
-  });
-  const [formError, setFormError] = useState('');
-  const [budgetInput, setBudgetInput] = useState(String(DEFAULT_BUDGET));
-  const [budgetError, setBudgetError] = useState('');
-  const [toasts, setToasts] = useState([]);
-
+  const [comboTick, setComboTick] = useState(0);
   /* === THEME TOGGLE BUTTON START === */
   const [theme, setTheme] = useState(() => {
     try {
-      return window.localStorage.getItem('spendbook_theme_v1') === 'light' ? 'light' : 'dark';
-    } catch (_err) {
+      const saved = window.localStorage.getItem('spendbook_theme_v1');
+      return saved === 'light' ? 'light' : 'dark';
+    } catch (_error) {
       return 'dark';
     }
   });
@@ -225,1211 +212,1628 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'light' ? '#F8FAFC' : '#0E1117');
+    if (meta) {
+      meta.setAttribute('content', theme === 'light' ? '#ffffff' : '#000000');
+    }
     try {
       window.localStorage.setItem('spendbook_theme_v1', theme);
-    } catch (_err) {
-      // ignore
+    } catch (_error) {
+      // Ignore storage failures
     }
   }, [theme]);
   /* === THEME TOGGLE BUTTON END === */
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState(null);
+  const [pulseMetrics, setPulseMetrics] = useState(false);
 
-  const desktopTabsRef = useRef(null);
-  const desktopIndRef = useRef(null);
-  const mobileTabsRef = useRef(null);
-  const mobileIndRef = useRef(null);
   const progressBarRef = useRef(null);
-  const importInputRef = useRef(null);
+  const orbVioletRef = useRef(null);
+  const orbMintRef = useRef(null);
+  const orbLavenderRef = useRef(null);
+  const ambientRibbonRef = useRef(null);
+  const ambientStreaksRef = useRef(null);
+  const ambientScanlinesRef = useRef(null);
+  const heroStreaksRef = useRef(null);
+  const heroRibbonRef = useRef(null);
 
-  const pushToast = useCallback((message, tone = 'mint', undoAction = null) => {
-    const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev, { id, message, tone, undoAction }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, undoAction ? 5200 : 3000);
+  const showMessage = useCallback((text) => {
+    setMessage(text);
+    window.setTimeout(() => setMessage(''), 2800);
   }, []);
 
-  // Optional seamless Flask API sync if reachable; falls back quietly to Local Vault
-  const refreshRemoteIfAvailable = useCallback(async (ym) => {
-    if (ym === 'all') return;
-    try {
-      const [bRes, eRes] = await Promise.all([
-        api.getBudget(ym),
-        api.getExpenses({ month: ym }),
-      ]);
-      setVaultMode('api');
-      setApiBudget(Number(bRes?.amount || DEFAULT_BUDGET));
-      setApiExpenses(
-        (Array.isArray(eRes?.items) ? eRes.items : []).map((item) => ({
-          id: item.id,
-          title: String(item.title || ''),
-          category: normalizeCategory(item.category),
-          amount: round2(Number(item.amount || 0)),
-          expense_date: String(item.expense_date || ''),
-          notes: String(item.notes || ''),
-        })),
-      );
-    } catch (_err) {
-      setVaultMode('local');
-      setApiExpenses(null);
-      setApiBudget(null);
-    }
+  const showError = useCallback((text) => {
+    setErrorMessage(text);
+    window.setTimeout(() => setErrorMessage(''), 4200);
   }, []);
 
+  /* 60fps cross-platform scroll-reactive background parallax + navbar progress + reveal sweep */
   useEffect(() => {
-    refreshRemoteIfAvailable(activeMonth);
-  }, [activeMonth, refreshRemoteIfAvailable]);
+    const reduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const monthExpenses = useMemo(() => {
-    if (vaultMode === 'api' && activeMonth !== 'all' && Array.isArray(apiExpenses)) {
-      return apiExpenses;
-    }
-    if (activeMonth === 'all') return vault.expenses;
-    return vault.expenses.filter((e) => String(e.expense_date || '').startsWith(activeMonth));
-  }, [vaultMode, activeMonth, apiExpenses, vault.expenses]);
-
-  const currentBudget = useMemo(() => {
-    if (vaultMode === 'api' && activeMonth !== 'all' && apiBudget !== null) {
-      return apiBudget;
-    }
-    if (activeMonth === 'all') {
-      const sum = Object.values(vault.budgets || {}).reduce((acc, v) => acc + Number(v || 0), 0);
-      return sum > 0 ? round2(sum) : DEFAULT_BUDGET * 3;
-    }
-    return Number(vault.budgets?.[activeMonth] ?? DEFAULT_BUDGET);
-  }, [vaultMode, activeMonth, apiBudget, vault.budgets]);
-
-  const metrics = useMemo(() => {
-    const totalSpent = round2(monthExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0));
-    const budget = round2(currentBudget > 0 ? currentBudget : DEFAULT_BUDGET);
-    const remaining = round2(budget - totalSpent);
-    const utilizedPct = budget > 0 ? round2((totalSpent / budget) * 100) : 0;
-    const remainingPct = clamp(round2(100 - utilizedPct), 0, 100);
-    const daysLeft = getDaysRemaining(activeMonth);
-    const dailyAllowance = remaining > 0 ? round2(remaining / daysLeft) : 0;
-    const avgTx = monthExpenses.length > 0 ? round2(totalSpent / monthExpenses.length) : 0;
-
-    let stage = 'safe';
-    let stageLabel = 'SAFE RUNWAY';
-    let balanceBadge = 'HEALTHY';
-    let balanceBadgeClass = 'kpi-badge-mint';
-    if (utilizedPct >= 90) {
-      stage = 'alert';
-      stageLabel = 'BUDGET ALERT';
-      balanceBadge = remaining < 0 ? 'OVER CAP' : 'CRITICAL';
-      balanceBadgeClass = 'kpi-badge-coral';
-    } else if (utilizedPct >= 65) {
-      stage = 'caution';
-      stageLabel = 'CAUTION THRESHOLD';
-      balanceBadge = 'WATCH PACE';
-      balanceBadgeClass = 'kpi-badge-amber';
-    }
-
-    const catTotals = new Map();
-    monthExpenses.forEach((e) => {
-      catTotals.set(e.category, round2((catTotals.get(e.category) || 0) + Number(e.amount || 0)));
-    });
-    const topEntry = Array.from(catTotals.entries()).sort((a, b) => b[1] - a[1])[0] || null;
-
-    return {
-      totalSpent, budget, remaining, utilizedPct, remainingPct,
-      daysLeft, dailyAllowance, avgTx, stage, stageLabel,
-      balanceBadge, balanceBadgeClass, topEntry,
+    const setGpu = (el, val) => {
+      if (!el || !el.style) return;
+      el.style.webkitTransform = val;
+      el.style.transform = val;
     };
-  }, [monthExpenses, currentBudget, activeMonth]);
 
-  const categoryCounts = useMemo(() => {
-    const counts = { All: monthExpenses.length };
-    CATEGORIES.forEach((c) => { counts[c] = 0; });
-    monthExpenses.forEach((e) => {
-      const c = CATEGORIES.includes(e.category) ? e.category : 'Other';
-      counts[c] = (counts[c] || 0) + 1;
-    });
-    return counts;
-  }, [monthExpenses]);
-
-  const filteredExpenses = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = monthExpenses.filter((item) => {
-      if (activeCategory !== 'All' && item.category !== activeCategory) return false;
-      if (q && !`${item.title} ${item.notes || ''} ${item.category}`.toLowerCase().includes(q)) return false;
-      return true;
-    });
-    if (sortBy === 'highest') {
-      list.sort((a, b) => Number(b.amount) - Number(a.amount) || String(b.expense_date).localeCompare(String(a.expense_date)));
-    } else if (sortBy === 'lowest') {
-      list.sort((a, b) => Number(a.amount) - Number(b.amount) || String(b.expense_date).localeCompare(String(a.expense_date)));
-    } else {
-      list.sort((a, b) => String(b.expense_date).localeCompare(String(a.expense_date)) || Number(b.id) - Number(a.id));
-    }
-    return list;
-  }, [monthExpenses, activeCategory, searchQuery, sortBy]);
-
-  const filteredSum = useMemo(
-    () => round2(filteredExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0)),
-    [filteredExpenses],
-  );
-
-  // 500ms easeOutExpo animated counters
-  const fmtPct = useCallback((v) => `${Number(v).toFixed(1)}%`, []);
-  const animBudget = useAnimatedNumber(metrics.budget, formatINR);
-  const animSpent = useAnimatedNumber(metrics.totalSpent, formatINR);
-  const animRemaining = useAnimatedNumber(metrics.remaining, formatINR);
-  const animDaily = useAnimatedNumber(metrics.dailyAllowance, formatINR);
-  const animRunwayPct = useAnimatedNumber(metrics.remainingPct, fmtPct);
-
-  // Sliding tab underline indicator
-  const syncIndicators = useCallback(() => {
-    const move = (track, ind, selector) => {
-      if (!track || !ind) return;
-      const btn = track.querySelector(selector);
-      if (!btn) return;
-      ind.style.width = `${btn.offsetWidth}px`;
-      ind.style.transform = `translate3d(${btn.offsetLeft}px, 0, 0)`;
-    };
-    move(desktopTabsRef.current, desktopIndRef.current, `[data-view="${activeView}"]`);
-    move(mobileTabsRef.current, mobileIndRef.current, `[data-view="${activeView}"]`);
-  }, [activeView]);
-
-  useEffect(() => {
-    syncIndicators();
-    window.addEventListener('resize', syncIndicators, { passive: true });
-    return () => window.removeEventListener('resize', syncIndicators);
-  }, [syncIndicators]);
-
-  // 2px Scroll Progress Hairline
-  useEffect(() => {
-    let ticking = false;
-    const onScroll = () => {
-      if (ticking) return;
-      ticking = true;
-      window.requestAnimationFrame(() => {
-        ticking = false;
-        if (!progressBarRef.current) return;
-        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-        progressBarRef.current.style.transform = `scaleX(${clamp(window.scrollY / maxScroll, 0, 1).toFixed(4)})`;
+    const sweepReveals = () => {
+      const vh = window.innerHeight || 900;
+      document.querySelectorAll('[data-reveal]:not(.is-revealed)').forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= vh + 24 || rect.bottom <= 0) {
+          el.classList.add('is-revealed');
+        }
       });
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
-  const openExpenseModal = useCallback((existing = null) => {
-    setFormError('');
-    if (existing) {
-      setFormState({
-        id: String(existing.id),
-        title: existing.title || '',
-        amount: String(existing.amount || ''),
-        category: normalizeCategory(existing.category),
-        expense_date: existing.expense_date || getTodayISO(activeMonth),
-        notes: existing.notes || '',
-      });
-    } else {
-      setFormState({
-        id: '',
-        title: '',
-        amount: '',
-        category: 'Food',
-        expense_date: getTodayISO(activeMonth === 'all' ? DEFAULT_MONTH : activeMonth),
-        notes: '',
-      });
-    }
-    setExpenseModalOpen(true);
-  }, [activeMonth]);
+    let targetScroll = window.scrollY || 0;
+    let currentScroll = targetScroll;
+    let rafId = null;
 
-  // Keyboard shortcuts: N = Record Expense, Escape = Close modals
-  useEffect(() => {
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        setExpenseModalOpen(false);
-        setBudgetModalOpen(false);
-        setInlineBudgetOpen(false);
+    const applyTransforms = (scrollPos) => {
+      const vh = window.innerHeight || 900;
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+      const progress = Math.max(0, Math.min(1, scrollPos / maxScroll));
+      const damp = (window.innerWidth || 1440) < 768 ? 0.55 : 1;
+
+      if (progressBarRef.current) {
+        setGpu(progressBarRef.current, `scaleX(${progress.toFixed(4)})`);
+      }
+      sweepReveals();
+      if (reduced) return;
+
+      if (orbVioletRef.current) {
+        const vx = -progress * 150 * damp;
+        const vy = progress * 190 * damp;
+        const vScale = 1 + Math.sin(progress * Math.PI) * 0.16 * damp;
+        setGpu(orbVioletRef.current, `translate3d(${vx.toFixed(2)}px, ${vy.toFixed(2)}px, 0) scale(${vScale.toFixed(3)})`);
+        orbVioletRef.current.style.opacity = (0.92 - progress * 0.2).toFixed(3);
+      }
+      if (orbMintRef.current) {
+        const mx = progress * 185 * damp;
+        const my = -progress * 205 * damp;
+        const mScale = 0.94 + Math.sin(progress * Math.PI * 1.15) * 0.2 * damp;
+        setGpu(orbMintRef.current, `translate3d(${mx.toFixed(2)}px, ${my.toFixed(2)}px, 0) scale(${mScale.toFixed(3)})`);
+        orbMintRef.current.style.opacity = (0.68 + Math.sin(progress * Math.PI) * 0.32).toFixed(3);
+      }
+      if (orbLavenderRef.current) {
+        const lx = Math.sin(progress * Math.PI * 2) * 95 * damp;
+        const ly = -progress * 120 * damp;
+        setGpu(orbLavenderRef.current, `translate3d(${lx.toFixed(2)}px, ${ly.toFixed(2)}px, 0)`);
+      }
+      if (ambientRibbonRef.current) {
+        const rx = -progress * 64 * damp;
+        const ry = -progress * 124 * damp;
+        const rot = (progress - 0.5) * 6.5 * damp;
+        setGpu(ambientRibbonRef.current, `translate3d(${rx.toFixed(2)}px, ${ry.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`);
+      }
+      if (ambientStreaksRef.current) {
+        setGpu(ambientStreaksRef.current, `translate3d(0, ${(-progress * 90 * damp).toFixed(2)}px, 0)`);
+      }
+      if (ambientScanlinesRef.current) {
+        const sy = (scrollPos * 0.1) % 32;
+        setGpu(ambientScanlinesRef.current, `translate3d(0, ${(-sy).toFixed(2)}px, 0)`);
+      }
+      document.querySelectorAll('[data-depth]').forEach((layer) => {
+        const depth = Number(layer.getAttribute('data-depth') || 0.1) * damp;
+        const parent = layer.parentElement;
+        if (!parent) return;
+        const rect = parent.getBoundingClientRect();
+        if (rect.bottom < -120 || rect.top > vh + 120) return;
+        const centerOffset = rect.top + rect.height * 0.5 - vh * 0.5;
+        setGpu(layer, `translate3d(0, ${(-centerOffset * depth).toFixed(2)}px, 0)`);
+      });
+      if (scrollPos < 1200) {
+        if (heroStreaksRef.current) {
+          setGpu(heroStreaksRef.current, `translate3d(${(scrollPos * 0.08 * damp).toFixed(2)}px, ${(scrollPos * 0.22 * damp).toFixed(2)}px, 0)`);
+        }
+        if (heroRibbonRef.current) {
+          setGpu(heroRibbonRef.current, `translate3d(${(-scrollPos * 0.06 * damp).toFixed(2)}px, ${(scrollPos * 0.16 * damp).toFixed(2)}px, 0)`);
+        }
+      }
+    };
+
+    const tick = () => {
+      rafId = null;
+      if (document.hidden) return;
+      const delta = targetScroll - currentScroll;
+      if (Math.abs(delta) < 0.25 || reduced) {
+        currentScroll = targetScroll;
+        applyTransforms(currentScroll);
         return;
       }
-      if ((event.key === 'n' || event.key === 'N') && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        const tag = (document.activeElement?.tagName || '').toLowerCase();
-        if (['input', 'textarea', 'select'].includes(tag)) return;
-        if (!expenseModalOpen && !budgetModalOpen) {
-          event.preventDefault();
-          openExpenseModal(null);
+      currentScroll += delta * 0.14;
+      applyTransforms(currentScroll);
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const onScroll = () => {
+      targetScroll = window.scrollY || 0;
+      if (!rafId) rafId = window.requestAnimationFrame(tick);
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    window.addEventListener('orientationchange', onScroll, { passive: true });
+    applyTransforms(targetScroll);
+
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('orientationchange', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  /* Dual-engine IntersectionObserver scroll reveals + safety fallback */
+  useEffect(() => {
+    const reduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const targets = Array.from(document.querySelectorAll('[data-reveal]'));
+
+    if (reduced || typeof window.IntersectionObserver !== 'function') {
+      targets.forEach((el) => el.classList.add('is-revealed'));
+      return undefined;
+    }
+
+    document.documentElement.classList.add('motion-ready');
+    const observer = new window.IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-revealed');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.05, rootMargin: '0px 0px -15px 0px' },
+    );
+
+    const sweep = () => {
+      const vh = window.innerHeight || 900;
+      targets.forEach((el) => {
+        if (!el.classList.contains('is-revealed')) {
+          const rect = el.getBoundingClientRect();
+          if (rect.top <= vh + 24 || rect.bottom <= 0) {
+            el.classList.add('is-revealed');
+            observer.unobserve(el);
+          }
         }
+      });
+    };
+
+    targets.forEach((el) => {
+      if (!el.classList.contains('is-revealed')) {
+        const delay = Number(el.getAttribute('data-reveal-delay') || 0);
+        el.style.transitionDelay = `${Math.min(200, Math.max(0, delay))}ms`;
+        observer.observe(el);
       }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [expenseModalOpen, budgetModalOpen, openExpenseModal]);
-
-  const persistExpense = useCallback(async (id, payload) => {
-    const clean = {
-      title: String(payload.title || '').trim(),
-      category: normalizeCategory(payload.category),
-      amount: round2(Number(payload.amount || 0)),
-      expense_date: String(payload.expense_date || getTodayISO(activeMonth)),
-      notes: String(payload.notes || '').trim(),
-    };
-
-    if (vaultMode === 'api') {
-      if (id) await api.updateExpense(id, clean);
-      else await api.createExpense(clean);
-      await refreshRemoteIfAvailable(activeMonth);
-    } else {
-      setVault((prev) => {
-        const next = {
-          ...prev,
-          budgets: { ...prev.budgets },
-          expenses: [...prev.expenses],
-        };
-        if (id) {
-          next.expenses = next.expenses.map((item) => (String(item.id) === String(id) ? { ...item, ...clean } : item));
-        } else {
-          const nextId = Number(next.nextId || 400);
-          next.nextId = nextId + 1;
-          next.expenses.unshift({ id: nextId, ...clean });
-        }
-        const ym = clean.expense_date.slice(0, 7);
-        if (ym && next.budgets[ym] == null) next.budgets[ym] = DEFAULT_BUDGET;
-        writeLocalVault(next);
-        return next;
-      });
-    }
-    setAnimTick((t) => t + 1);
-  }, [vaultMode, activeMonth, refreshRemoteIfAvailable]);
-
-  const handleDeleteExpense = useCallback(async (item) => {
-    if (vaultMode === 'api') {
-      await api.deleteExpense(item.id);
-      await refreshRemoteIfAvailable(activeMonth);
-    } else {
-      setVault((prev) => {
-        const next = { ...prev, expenses: prev.expenses.filter((e) => String(e.id) !== String(item.id)) };
-        writeLocalVault(next);
-        return next;
-      });
-    }
-    setAnimTick((t) => t + 1);
-    pushToast(`Deleted "${item.title.slice(0, 26)}"`, 'coral', () => {
-      persistExpense(null, item);
-      pushToast('Transaction restored', 'mint');
     });
-  }, [vaultMode, activeMonth, refreshRemoteIfAvailable, pushToast, persistExpense]);
 
-  const persistBudget = useCallback(async (amountRaw) => {
-    const clean = round2(Number(amountRaw));
-    if (!Number.isFinite(clean) || clean < 100 || clean > MAX_AMOUNT) {
-      throw new Error('Enter a valid monthly budget between ₹100 and ₹10Cr.');
-    }
-    const targetMonth = activeMonth === 'all' ? DEFAULT_MONTH : activeMonth;
-    if (vaultMode === 'api') {
-      await api.saveBudget(targetMonth, clean);
-      await refreshRemoteIfAvailable(activeMonth);
-    } else {
-      setVault((prev) => {
-        const budgets = { ...prev.budgets };
-        if (activeMonth === 'all') {
-          const perMonth = round2(clean / 3);
-          ['2026-12', '2026-11', '2026-10'].forEach((m) => { budgets[m] = perMonth; });
-        } else {
-          budgets[targetMonth] = clean;
-        }
-        const next = { ...prev, budgets };
-        writeLocalVault(next);
-        return next;
+    sweep();
+    const fallbackTimer = window.setTimeout(sweep, 550);
+
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      observer.disconnect();
+    };
+  }, [expenses]);
+
+  /* Touch-tap parity + Desktop magnetic CTA, 3D tilt team cards, and cursor shimmer */
+  useEffect(() => {
+    const reduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return undefined;
+
+    const cleanups = [];
+
+    document.querySelectorAll('.team-card, .action-tile, .btn-primary').forEach((el) => {
+      const addTap = () => el.classList.add('is-tapped');
+      const removeTap = () => window.setTimeout(() => el.classList.remove('is-tapped'), 160);
+      el.addEventListener('pointerdown', addTap, { passive: true });
+      el.addEventListener('pointerup', removeTap, { passive: true });
+      el.addEventListener('pointercancel', removeTap, { passive: true });
+      cleanups.push(() => {
+        el.removeEventListener('pointerdown', addTap);
+        el.removeEventListener('pointerup', removeTap);
+        el.removeEventListener('pointercancel', removeTap);
       });
-    }
-    setAnimTick((t) => t + 1);
-    return clean;
-  }, [vaultMode, activeMonth, refreshRemoteIfAvailable]);
-
-  const handleQuickPreset = async (title, category, amount, notes) => {
-    await persistExpense(null, {
-      title,
-      category,
-      amount,
-      expense_date: getTodayISO(activeMonth === 'all' ? DEFAULT_MONTH : activeMonth),
-      notes,
     });
-    pushToast(`Recorded ${formatINR(amount)} · ${title}`, 'mint');
+
+    const fine = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: fine)').matches
+      : true;
+    if (!fine) return () => cleanups.forEach((fn) => fn());
+
+    document.querySelectorAll('[data-magnetic]').forEach((btn) => {
+      const onMove = (event) => {
+        const rect = btn.getBoundingClientRect();
+        const relX = ((event.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 16;
+        const relY = ((event.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 12;
+        btn.style.setProperty('--mx', `${relX.toFixed(1)}px`);
+        btn.style.setProperty('--my', `${relY.toFixed(1)}px`);
+      };
+      const onLeave = () => {
+        btn.style.setProperty('--mx', '0px');
+        btn.style.setProperty('--my', '0px');
+      };
+      btn.addEventListener('pointermove', onMove);
+      btn.addEventListener('pointerleave', onLeave);
+      cleanups.push(() => {
+        btn.removeEventListener('pointermove', onMove);
+        btn.removeEventListener('pointerleave', onLeave);
+      });
+    });
+
+    document.querySelectorAll('[data-tilt]').forEach((card) => {
+      const onMove = (event) => {
+        const rect = card.getBoundingClientRect();
+        const px = (event.clientX - rect.left) / Math.max(1, rect.width);
+        const py = (event.clientY - rect.top) / Math.max(1, rect.height);
+        card.style.setProperty('--rx', `${((0.5 - py) * 10).toFixed(2)}deg`);
+        card.style.setProperty('--ry', `${((px - 0.5) * 12).toFixed(2)}deg`);
+        card.style.setProperty('--gx', `${(px * 100).toFixed(1)}%`);
+        card.style.setProperty('--gy', `${(py * 100).toFixed(1)}%`);
+      };
+      const onLeave = () => {
+        card.style.setProperty('--rx', '0deg');
+        card.style.setProperty('--ry', '0deg');
+      };
+      card.addEventListener('pointermove', onMove);
+      card.addEventListener('pointerleave', onLeave);
+      cleanups.push(() => {
+        card.removeEventListener('pointermove', onMove);
+        card.removeEventListener('pointerleave', onLeave);
+      });
+    });
+
+    document.querySelectorAll('[data-shimmer]').forEach((card) => {
+      const onMove = (event) => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--sx', `${(event.clientX - rect.left).toFixed(1)}px`);
+        card.style.setProperty('--sy', `${(event.clientY - rect.top).toFixed(1)}px`);
+      };
+      card.addEventListener('pointermove', onMove);
+      cleanups.push(() => card.removeEventListener('pointermove', onMove));
+    });
+
+    return () => cleanups.forEach((fn) => fn());
+  }, []);
+
+  const loadDashboard = useCallback(
+    async (overrides = {}) => {
+      const targetMonth = overrides.month ?? activeMonth;
+      const targetCat = overrides.category !== undefined ? overrides.category : activeCategory;
+      const targetQuery = overrides.queryText !== undefined ? overrides.queryText : searchQuery;
+
+      setLoading(true);
+      setErrorMessage('');
+      setPendingDeleteId(null);
+      try {
+        const [summaryData, budgetData, expensesData, categoryData, historyData] = await Promise.all([
+          api.getSummary(targetMonth),
+          api.getBudget(targetMonth),
+          api.getExpenses({
+            month: targetMonth,
+            category: targetCat === 'ALL' ? '' : targetCat,
+            queryText: targetQuery.trim(),
+          }),
+          api.getCategoryChart(targetMonth),
+          api.getHistoryChart(6),
+        ]);
+
+        setSummary(summaryData);
+        setBudgetAmount(String(budgetData.amount ?? 0));
+        setExpenses(Array.isArray(expensesData.items) ? expensesData.items : []);
+        setCategoryChart(categoryData || { labels: [], values: [] });
+        setHistoryChart(historyData || { labels: [], totals: [], budgets: [] });
+        setPulseMetrics(true);
+        window.setTimeout(() => setPulseMetrics(false), 420);
+      } catch (error) {
+        showError(error.message || 'Unable to reach backend API.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [activeMonth, activeCategory, searchQuery, showError],
+  );
+
+  useEffect(() => {
+    loadDashboard();
+  }, [activeMonth, activeCategory]);
+
+  const budgetValue = Number(summary?.monthly_budget ?? 0);
+  const totalSpent = Number(summary?.total_expenditure ?? 0);
+  const remaining = Number(summary?.remaining_balance ?? 0);
+  const utilization = Number(summary?.budget_utilization ?? 0);
+  const savingsRate = budgetValue > 0 ? ((budgetValue - totalSpent) / budgetValue) * 100 : 0;
+  const budgetState = summary?.warning_state ?? 'healthy';
+  const progressWidth = Math.max(0, Math.min(100, utilization));
+  const remainingDays = daysRemainingInMonth(activeMonth);
+  const safeDaily = remaining > 0 ? remaining / remainingDays : 0;
+
+  const topCategory = useMemo(() => {
+    if (!categoryChart.labels?.length) return null;
+    let maxIdx = 0;
+    for (let i = 1; i < categoryChart.values.length; i += 1) {
+      if (Number(categoryChart.values[i]) > Number(categoryChart.values[maxIdx])) {
+        maxIdx = i;
+      }
+    }
+    const val = Number(categoryChart.values[maxIdx] || 0);
+    if (val <= 0) return null;
+    return {
+      label: categoryChart.labels[maxIdx],
+      value: val,
+      share: totalSpent > 0 ? (val / totalSpent) * 100 : 0,
+    };
+  }, [categoryChart, totalSpent]);
+
+  const railCategories = useMemo(() => {
+    const unique = new Set([...DEFAULT_CATEGORIES, ...(categoryChart.labels || [])]);
+    return ['ALL', ...Array.from(unique)];
+  }, [categoryChart.labels]);
+
+  const visibleSubtotal = useMemo(
+    () => expenses.reduce((sum, item) => sum + Number(item.amount || 0), 0),
+    [expenses],
+  );
+
+  const ringCircumference = 289.02;
+  const ringOffset = ringCircumference - (progressWidth / 100) * ringCircumference;
+
+  const insightCopy = useMemo(() => {
+    if (budgetValue <= 0) {
+      return {
+        title: 'Activate budget telemetry',
+        body: 'Set a monthly rupee limit to compute live savings rate and daily runway.',
+      };
+    }
+    if (remaining < 0) {
+      return {
+        title: 'Monthly cap exceeded',
+        body: `You are ${formatter.format(Math.abs(remaining))} above target. Audit your top category.`,
+      };
+    }
+    if (utilization >= 80) {
+      return {
+        title: 'Approaching monthly limit',
+        body: `${formatter.format(remaining)} left across ${remainingDays} days — pace at ${formatter.format(safeDaily)}/day.`,
+      };
+    }
+    return {
+      title: 'Healthy monthly runway',
+      body: `${formatter.format(remaining)} remaining across ${remainingDays} days — ${formatter.format(safeDaily)}/day safe spend.`,
+    };
+  }, [budgetValue, remaining, utilization, remainingDays, safeDaily]);
+
+  const categoryChartData = useMemo(
+    () => ({
+      labels: categoryChart.labels,
+      datasets: [
+        {
+          data: categoryChart.values,
+          borderWidth: 1,
+          borderColor: '#000000',
+          backgroundColor: categoryChart.labels.map((label, idx) => categoryColor(label, idx)),
+        },
+      ],
+    }),
+    [categoryChart],
+  );
+
+  const historyChartData = useMemo(
+    () => ({
+      labels: historyChart.labels,
+      datasets: [
+        {
+          label: 'Monthly Spending',
+          data: historyChart.totals,
+          borderColor: '#9945ff',
+          backgroundColor: 'rgba(153, 69, 255, 0.16)',
+          pointBackgroundColor: '#dfcdf5',
+          pointBorderWidth: 0,
+          fill: true,
+          tension: 0.32,
+        },
+        {
+          label: 'Monthly Budget',
+          data: historyChart.budgets,
+          borderColor: '#14f195',
+          borderDash: [5, 5],
+          pointBackgroundColor: '#14f195',
+          pointBorderWidth: 0,
+          fill: false,
+          tension: 0.2,
+        },
+      ],
+    }),
+    [historyChart],
+  );
+
+  const isLight = theme === 'light';
+
+  const chartLegendOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        position: 'bottom',
+        labels: {
+          color: isLight ? '#4b4859' : '#ababba',
+          font: { family: '"IBM Plex Mono", monospace', size: 11 },
+          boxWidth: 10,
+          padding: 16,
+        },
+      },
+    },
   };
 
-  const handleExpenseSubmit = async (event) => {
-    event.preventDefault();
-    const title = formState.title.trim();
-    const amount = Number(formState.amount);
-    if (!title) { setFormError('Please enter a description or merchant name.'); return; }
-    if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) { setFormError('Please enter a valid rupee amount above ₹0.'); return; }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(formState.expense_date)) { setFormError('Please select a valid transaction date.'); return; }
-    await persistExpense(formState.id || null, formState);
-    setExpenseModalOpen(false);
-    pushToast(formState.id ? `Updated "${title.slice(0, 24)}"` : `Expense recorded · ${formatINR(amount)}`, 'mint');
+  const lineChartOptions = {
+    ...chartLegendOptions,
+    scales: {
+      x: {
+        grid: { color: isLight ? 'rgba(13, 12, 17, 0.1)' : 'rgba(236, 228, 253, 0.08)' },
+        ticks: { color: isLight ? '#5f5c6e' : '#8c8c8c', font: { family: '"IBM Plex Mono", monospace', size: 11 } },
+      },
+      y: {
+        grid: { color: isLight ? 'rgba(13, 12, 17, 0.1)' : 'rgba(236, 228, 253, 0.08)' },
+        ticks: { color: isLight ? '#5f5c6e' : '#8c8c8c', font: { family: '"IBM Plex Mono", monospace', size: 11 } },
+      },
+    },
   };
 
-  const handleBudgetSubmit = async (event) => {
+  async function handleSaveBudget(event) {
     event.preventDefault();
+    const numeric = Number(budgetAmount);
+    if (!Number.isFinite(numeric) || numeric < 0 || numeric > MAX_AMOUNT || hasMoreThanTwoDecimals(budgetAmount)) {
+      showError('Enter a valid non-negative budget with up to 2 decimal places.');
+      return;
+    }
     try {
-      const saved = await persistBudget(budgetInput);
+      await api.saveBudget(activeMonth, numeric);
       setBudgetModalOpen(false);
-      pushToast(`Monthly budget set to ${formatINR(saved)}`, 'mint');
-    } catch (err) {
-      setBudgetError(err.message || 'Enter a valid budget cap.');
+      showMessage('Monthly budget saved.');
+      setComboTick((t) => t + 1);
+      await loadDashboard();
+    } catch (error) {
+      showError(error.message);
     }
-  };
+  }
 
-  const downloadBlob = (filename, content, mimeType) => {
-    const blob = new Blob([content], { type: mimeType });
+  async function handleSaveExpense(event) {
+    event.preventDefault();
+    const numeric = Number(expenseForm.amount);
+    if (!expenseForm.title.trim() || !expenseForm.category.trim()) {
+      showError('Title and category are required.');
+      return;
+    }
+    if (!Number.isFinite(numeric) || numeric <= 0 || numeric > MAX_AMOUNT || hasMoreThanTwoDecimals(expenseForm.amount)) {
+      showError('Amount must be positive with at most 2 decimal places.');
+      return;
+    }
+
+    const payload = {
+      title: expenseForm.title.trim(),
+      category: expenseForm.category.trim(),
+      amount: numeric,
+      expense_date: expenseForm.expense_date,
+      notes: expenseForm.notes.trim(),
+    };
+
+    try {
+      if (expenseForm.id) {
+        await api.updateExpense(expenseForm.id, payload);
+        showMessage('Expense updated.');
+      } else {
+        await api.createExpense(payload);
+        showMessage('Expense recorded.');
+      }
+
+      const nextMonth = payload.expense_date.slice(0, 7);
+      const nextCat = activeCategory !== 'ALL' && activeCategory !== payload.category ? 'ALL' : activeCategory;
+      setActiveMonth(nextMonth);
+      setActiveCategory(nextCat);
+      setExpenseForm({ ...emptyExpenseForm, expense_date: todayDate() });
+      setFormOpen(false);
+      setComboTick((t) => t + 1);
+      await loadDashboard({ month: nextMonth, category: nextCat });
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function handleDeleteExpense(item) {
+    if (String(pendingDeleteId) !== String(item.id)) {
+      setPendingDeleteId(item.id);
+      window.setTimeout(() => {
+        setPendingDeleteId((prev) => (String(prev) === String(item.id) ? null : prev));
+      }, 4000);
+      return;
+    }
+    setPendingDeleteId(null);
+    try {
+      await api.deleteExpense(item.id);
+      showMessage('Expense deleted.');
+      setComboTick((t) => t + 1);
+      await loadDashboard();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function handleOpenNewExpense() {
+    setExpenseForm({
+      ...emptyExpenseForm,
+      expense_date: activeMonth === todayMonth() ? todayDate() : `${activeMonth}-01`,
+    });
+    setFormOpen(true);
+    setMobileMenuOpen(false);
+    document.getElementById('terminal')?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function handleEditExpense(expense) {
+    setExpenseForm({
+      id: expense.id,
+      title: expense.title,
+      category: expense.category,
+      amount: String(expense.amount),
+      expense_date: expense.expense_date,
+      notes: expense.notes || '',
+    });
+    setFormOpen(true);
+    document.getElementById('terminal')?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function handleExportCsv() {
+    if (!expenses.length) {
+      showError('No transactions available to export.');
+      return;
+    }
+    const header = ['Date', 'Title', 'Category', 'Amount (INR)', 'Notes'];
+    const lines = [
+      header.map(csvSafeCell).join(','),
+      ...expenses.map((item) =>
+        [item.expense_date, item.title, item.category, Number(item.amount).toFixed(2), item.notes || '']
+          .map(csvSafeCell)
+          .join(','),
+      ),
+    ];
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
+    a.download = `spendbook-expenses-${activeMonth}.csv`;
+    document.body.append(a);
     a.click();
     a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-
-  const handleExportCsv = () => {
-    const items = [...monthExpenses].sort((a, b) => String(b.expense_date).localeCompare(String(a.expense_date)));
-    const lines = items.map((item) => [
-      csvSafeCell(item.expense_date),
-      csvSafeCell(item.title),
-      csvSafeCell(item.category),
-      Number(item.amount || 0).toFixed(2),
-    ].join(','));
-    downloadBlob(`spendbook-ledger-${activeMonth}.csv`, ['Date,Title,Category,Amount_INR', ...lines].join('\r\n'), 'text/csv;charset=utf-8');
-    pushToast(`Exported ${items.length} rows to CSV`, 'mint');
-  };
-
-  const handleExportJson = () => {
-    const snapshot = {
-      version: 2,
-      app: 'Spendbook — Expense Ledger',
-      currency: 'INR',
-      budget: currentBudget,
-      budgets: vault.budgets,
-      expenses: vault.expenses,
-      exportedAt: new Date().toISOString(),
-    };
-    downloadBlob(`spendbook-vault-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(snapshot, null, 2), 'application/json');
-    pushToast('JSON Vault backup downloaded', 'violet');
-  };
-
-  const handleImportJson = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    try {
-      const text = await file.text();
-      if (text.length > 2 * 1024 * 1024) throw new Error('Backup file exceeds 2MB limit.');
-      const parsed = JSON.parse(text);
-      if (!parsed || !Array.isArray(parsed.expenses)) throw new Error('Invalid Spendbook backup: missing expenses array.');
-      let nextId = 500;
-      const sanitized = parsed.expenses
-        .filter((e) => e && typeof e === 'object')
-        .map((e) => {
-          const amt = round2(Number(e.amount || 0));
-          if (!Number.isFinite(amt) || amt <= 0 || amt > MAX_AMOUNT) return null;
-          nextId += 1;
-          return {
-            id: Number.isFinite(Number(e.id)) && Number(e.id) > 0 ? Number(e.id) : nextId,
-            title: String(e.title || 'Imported Entry').trim().slice(0, 120),
-            category: normalizeCategory(e.category),
-            amount: amt,
-            expense_date: /^\d{4}-\d{2}-\d{2}$/.test(String(e.expense_date || '')) ? String(e.expense_date) : getTodayISO(DEFAULT_MONTH),
-            notes: String(e.notes || '').trim().slice(0, 180),
-          };
-        })
-        .filter(Boolean);
-      const budgets = { '2026-12': DEFAULT_BUDGET, '2026-11': DEFAULT_BUDGET, '2026-10': DEFAULT_BUDGET };
-      if (parsed.budgets && typeof parsed.budgets === 'object') {
-        Object.entries(parsed.budgets).forEach(([k, v]) => {
-          const num = round2(Number(v));
-          if (/^\d{4}-\d{2}$/.test(k) && Number.isFinite(num) && num >= 100) budgets[k] = num;
-        });
-      }
-      const restored = { version: 2, currency: 'INR', nextId: nextId + 10, budgets, expenses: sanitized };
-      writeLocalVault(restored);
-      setVault(restored);
-      setAnimTick((t) => t + 1);
-      pushToast(`Restored ${sanitized.length} transactions from backup`, 'mint');
-    } catch (err) {
-      pushToast(err.message || 'Could not import JSON backup', 'coral');
-    }
-  };
-
-  const handleResetDemo = () => {
-    const fresh = createStarterVault();
-    writeLocalVault(fresh);
-    setVault(fresh);
-    setActiveMonth(DEFAULT_MONTH);
-    setActiveCategory('All');
-    setSearchQuery('');
-    setAnimTick((t) => t + 1);
-    pushToast('Starter INR demo vault restored', 'violet');
-  };
-
-  const isOverview = activeView === 'overview';
-  const showSection = (name) => isOverview || activeView === name;
+    URL.revokeObjectURL(url);
+    showMessage(`Exported ${expenses.length} transactions to CSV.`);
+  }
 
   return (
-    <>
-      <div className="ambient-stage" aria-hidden="true">
-        <div className="ambient-mesh ambient-mesh-violet" />
-        <div className="ambient-mesh ambient-mesh-mint" />
-        <div className="ambient-grid" />
+    <div id="top">
+      <KineticIntroOverlay />
+      {/* FIXED 60FPS SCROLL-REACTIVE LIQUID LIGHT BACKGROUND */}
+      <div className="ambient-canvas" aria-hidden="true">
+        <div ref={orbVioletRef} className="ambient-layer ambient-orb ambient-orb-violet" />
+        <div ref={orbMintRef} className="ambient-layer ambient-orb ambient-orb-mint" />
+        <div ref={orbLavenderRef} className="ambient-layer ambient-orb ambient-orb-lavender" />
+        <svg
+          ref={ambientRibbonRef}
+          className="ambient-layer ambient-ribbon"
+          viewBox="0 0 1600 900"
+          preserveAspectRatio="xMidYMid slice"
+          fill="none"
+        >
+          <defs>
+            <linearGradient id="reactAmbientCore" x1="120" y1="860" x2="1520" y2="80" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#050409" stopOpacity="0" />
+              <stop offset="30%" stopColor="#120d1f" stopOpacity="0.72" />
+              <stop offset="72%" stopColor="#090812" stopOpacity="0.65" />
+              <stop offset="100%" stopColor="#050508" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="reactAmbientViolet" x1="140" y1="820" x2="1560" y2="60" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#9945ff" stopOpacity="0" />
+              <stop offset="32%" stopColor="#9945ff" stopOpacity="0.52" />
+              <stop offset="68%" stopColor="#dfcdf5" stopOpacity="0.38" />
+              <stop offset="100%" stopColor="#14f195" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="reactAmbientMint" x1="220" y1="880" x2="1580" y2="210" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#14f195" stopOpacity="0" />
+              <stop offset="40%" stopColor="#14f195" stopOpacity="0.38" />
+              <stop offset="76%" stopColor="#9945ff" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#14f195" stopOpacity="0" />
+            </linearGradient>
+            <filter id="reactAmbientBlur" x="-15%" y="-15%" width="130%" height="130%">
+              <feGaussianBlur stdDeviation="20" />
+            </filter>
+          </defs>
+          <path
+            className="svg-blur-glow"
+            d="M-80 860 C260 670, 490 540, 820 460 C1140 382, 1340 210, 1680 65"
+            stroke="#9945ff"
+            strokeOpacity="0.16"
+            strokeWidth="120"
+            strokeLinecap="round"
+            filter="url(#reactAmbientBlur)"
+          />
+          <path
+            d="M-90 865 C260 675, 495 545, 830 465 C1150 388, 1350 215, 1690 70"
+            stroke="url(#reactAmbientCore)"
+            strokeWidth="92"
+            strokeLinecap="round"
+          />
+          <path
+            d="M-80 822 C266 632, 502 502, 836 422 C1156 346, 1356 172, 1690 28"
+            stroke="url(#reactAmbientViolet)"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M-50 908 C295 720, 530 590, 862 510 C1182 434, 1380 262, 1705 118"
+            stroke="url(#reactAmbientMint)"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+        </svg>
+        <div ref={ambientStreaksRef} className="ambient-layer ambient-streaks">
+          {KINETIC_STREAKS.map((streak, i) => (
+            <span
+              key={i}
+              className={`kinetic-streak ${streak.violet ? 'is-violet' : ''}`}
+              style={{
+                '--y': streak.y,
+                '--w': streak.w,
+                '--dur': streak.dur,
+                '--delay': streak.delay,
+                '--peak': streak.peak,
+              }}
+            />
+          ))}
+        </div>
+        <div ref={ambientScanlinesRef} className="ambient-layer ambient-scanlines" />
+        <div className="ambient-vignette" />
       </div>
 
-      {/* A. Sticky Top Navigation Bar */}
-      <header className="top-nav">
-        <div className="nav-inner">
-          <div className="nav-brand-group">
-            <a
-              href="#hero"
-              className="nav-brand"
-              onClick={(e) => { e.preventDefault(); setActiveView('overview'); }}
-              aria-label="Spendbook Expense Ledger home"
-            >
-              <span className="vault-mark" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                  <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" stroke="url(#vaultStrokeReact)" strokeWidth="1.8" />
-                  <path d="M7.5 12H16.5M12 7.5V16.5" stroke="rgba(243,244,246,0.22)" strokeWidth="1.2" strokeLinecap="round" />
-                  <circle cx="12" cy="12" r="3.4" fill="#10B981" />
-                  <circle cx="12" cy="12" r="1.4" fill="#0E1117" />
-                  <defs>
-                    <linearGradient id="vaultStrokeReact" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
-                      <stop stopColor="#8B5CF6" />
-                      <stop offset="1" stopColor="#10B981" />
-                    </linearGradient>
-                  </defs>
-                </svg>
-              </span>
-              <span className="brand-wordmark">Spendbook</span>
-            </a>
-            <span className="brand-pill">EXPENSE LEDGER</span>
-          </div>
+      {/* STICKY 56PX BLURRED NAVBAR */}
+      <header className="navbar">
+        <div className="nav-container">
+          <a className="brand" href="#top">
+            <BrandGlyph />
+            <span className="brand-name">Spendbook</span>
+            <span className="brand-tag">EXPENSE LEDGER</span>
+          </a>
 
-          <nav className="nav-tabs" aria-label="Workspace views">
-            <div ref={desktopTabsRef} className="nav-tabs-track" role="tablist">
-              {TABS.map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  data-view={key}
-                  aria-selected={activeView === key}
-                  className={`nav-tab ${activeView === key ? 'is-active' : ''}`}
-                  onClick={() => setActiveView(key)}
-                >
-                  {label}
-                </button>
-              ))}
-              <span ref={desktopIndRef} className="nav-tab-indicator" aria-hidden="true" />
-            </div>
+          <nav className="nav-links" aria-label="Main navigation">
+            <a className="nav-link" href="#metrics">Metrics</a>
+            <a className="nav-link" href="#terminal">Ledger</a>
+            <a className="nav-link" href="#analytics">Analytics</a>
+            <a className="nav-link" href="#tools">Tools</a>
+            <a className="nav-link" href="#team">Team</a>
           </nav>
 
           <div className="nav-controls">
-            <label className="month-select-wrap" htmlFor="month-select">
-              <span className="sr-only">Select active month</span>
-              <select
-                id="month-select"
-                className="month-select"
+            <label className="nav-month" htmlFor="activeMonth">
+              <span className="nav-month-label">MONTH</span>
+              <input
+                id="activeMonth"
+                type="month"
                 value={activeMonth}
-                onChange={(e) => {
-                  setActiveMonth(e.target.value);
-                  setActiveCategory('All');
-                  setAnimTick((t) => t + 1);
-                  pushToast(`Viewing ${MONTH_LABELS[e.target.value] || e.target.value}`, 'violet');
-                }}
-              >
-                {MONTH_OPTIONS.map(([val, label]) => (
-                  <option key={val} value={val}>{label}</option>
-                ))}
-              </select>
-              <svg className="select-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M4 6L8 10L12 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+                onChange={(event) => setActiveMonth(event.target.value || todayMonth())}
+              />
             </label>
-
-            <div className="vault-status-pill" title="Data stored privately in your local vault">
-              <span className="status-pulse-dot" aria-hidden="true" />
-              <span>{vaultMode === 'api' ? 'FLASK API' : 'LOCAL VAULT'}</span>
-            </div>
-
-            <ThemeToggleSwitch
-              theme={theme}
-              onToggle={(next) => {
-                setTheme(next);
-                pushToast(next === 'dark' ? 'Black Mode activated' : 'White Mode activated', 'violet');
-              }}
-            />
-          </div>
-        </div>
-
-        <div className="mobile-tabs-strip" aria-label="Mobile workspace views">
-          <div ref={mobileTabsRef} className="mobile-tabs-track" role="tablist">
-            {TABS.map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                data-view={key}
-                aria-selected={activeView === key}
-                className={`mobile-tab ${activeView === key ? 'is-active' : ''}`}
-                onClick={() => setActiveView(key)}
-              >
-                {label}
-              </button>
-            ))}
-            <span ref={mobileIndRef} className="mobile-tab-indicator" aria-hidden="true" />
+            <span className={`sync-pill ${errorMessage ? 'error' : ''}`}>
+              <span className="scan-dot" aria-hidden="true" />
+              <span>{loading ? 'SYNCING' : errorMessage ? 'API OFFLINE' : 'API LIVE'}</span>
+            </span>
+            <button type="button" className="nav-cta" onClick={handleOpenNewExpense}>
+              + Expense
+            </button>
+            <ThemeToggleSwitch theme={theme} onToggle={setTheme} />
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              aria-label="Toggle menu"
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((v) => !v)}
+            >
+              ☰
+            </button>
           </div>
         </div>
 
         <div className="scroll-progress-track" aria-hidden="true">
           <div ref={progressBarRef} className="scroll-progress-bar" />
         </div>
+
+        {mobileMenuOpen ? (
+          <div className="mobile-drawer">
+            <div className="mobile-drawer-inner">
+              <a className="mobile-link" href="#metrics" onClick={() => setMobileMenuOpen(false)}>Metrics</a>
+              <a className="mobile-link" href="#terminal" onClick={() => setMobileMenuOpen(false)}>Ledger</a>
+              <a className="mobile-link" href="#analytics" onClick={() => setMobileMenuOpen(false)}>Analytics</a>
+              <a className="mobile-link" href="#tools" onClick={() => setMobileMenuOpen(false)}>Tools</a>
+              <a className="mobile-link" href="#team" onClick={() => setMobileMenuOpen(false)}>Core Team</a>
+            </div>
+          </div>
+        ) : null}
       </header>
 
-      <main className="app-shell">
-        {/* B. Hero Section */}
-        {isOverview ? (
-          <section className="hero-section" id="hero">
-            <div className="hero-content">
-              <p className="hero-eyebrow hero-stagger" style={{ '--stagger': 0 }}>
-                <span className="eyebrow-dot" aria-hidden="true" />
-                SPENDBOOK // SELF-CONTAINED LOCAL VAULT
-              </p>
-              <h1 className="hero-headline hero-stagger" style={{ '--stagger': 1 }}>
-                Precision control over every rupee you spend.
+      <main className="page-main">
+        {/* AUTO-PLAYING GSAP CONTINUOUS HORIZONTAL TICKER-TAPE TOP BANNER */}
+        <HorizontalTickerMarquee />
+
+        {/* HERO & LIQUID LIGHT STAGE */}
+        <section className="hero-stage">
+          <div className="liquid-stage" aria-hidden="true">
+            <div ref={heroStreaksRef} className="liquid-streaks">
+              <span className="streak streak-violet-1" />
+              <span className="streak streak-violet-2" />
+              <span className="streak streak-mint-1" />
+              <span className="streak streak-mint-2" />
+            </div>
+            <div className="liquid-scanlines" />
+            <svg
+              ref={heroRibbonRef}
+              className="liquid-ribbon"
+              viewBox="0 0 1440 780"
+              preserveAspectRatio="xMidYMax slice"
+              fill="none"
+            >
+              <defs>
+                <linearGradient id="reactRibbonBody" x1="280" y1="740" x2="1410" y2="110" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#050508" />
+                  <stop offset="50%" stopColor="#110d1b" />
+                  <stop offset="100%" stopColor="#040407" />
+                </linearGradient>
+                <linearGradient id="reactRibbonEdge" x1="360" y1="700" x2="1420" y2="120" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#9945ff" stopOpacity="0" />
+                  <stop offset="30%" stopColor="#9945ff" stopOpacity="0.92" />
+                  <stop offset="70%" stopColor="#dfcdf5" stopOpacity="0.86" />
+                  <stop offset="100%" stopColor="#14f195" stopOpacity="0.72" />
+                </linearGradient>
+                <filter id="reactRibbonGlow" x="-15%" y="-15%" width="130%" height="130%">
+                  <feGaussianBlur stdDeviation="16" />
+                </filter>
+              </defs>
+              <path
+                className="svg-blur-glow"
+                d="M290 805 C510 680, 620 520, 860 445 C1095 372, 1210 210, 1510 92"
+                stroke="#9945ff"
+                strokeOpacity="0.34"
+                strokeWidth="112"
+                strokeLinecap="round"
+                filter="url(#reactRibbonGlow)"
+              />
+              <path
+                d="M250 820 C485 680, 610 505, 865 426 C1110 350, 1225 186, 1520 72"
+                stroke="url(#reactRibbonBody)"
+                strokeWidth="116"
+                strokeLinecap="round"
+              />
+              <path
+                d="M256 764 C490 624, 616 450, 870 370 C1114 294, 1230 130, 1518 18"
+                stroke="url(#reactRibbonEdge)"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              />
+              <path
+                d="M298 866 C526 730, 646 562, 898 482 C1142 404, 1260 242, 1532 132"
+                stroke="#14f195"
+                strokeOpacity="0.45"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </svg>
+            <div className="liquid-mask" />
+          </div>
+
+          <div className="container hero-content">
+            <div className="opening-copy">
+              <div className="hero-eyebrow hero-enter" style={{ '--i': 0 }}>
+                <span className="scan-dot" aria-hidden="true" />
+                <span>SPENDBOOK // CONNECTED API LEDGER</span>
+              </div>
+
+              <h1 className="display-title">
+                <span className="w-med hero-enter" style={{ '--i': 1 }}>Precision control</span>{' '}
+                <span className="w-light hero-enter" style={{ '--i': 2 }}>over every rupee you spend.</span>
               </h1>
-              <p className="hero-subheadline hero-stagger" style={{ '--stagger': 2 }}>
-                Track monthly cash flow, monitor budget runway, and audit every transaction inside a high-contrast dark ledger built for daily clarity.
+
+              <p className="hero-support hero-enter" style={{ '--i': 4 }}>
+                Real-time expense telemetry, ruled ledger streaming, and server-verified budgets synced straight from your API.
               </p>
-              <div className="hero-cta-row hero-stagger" style={{ '--stagger': 3 }}>
-                <button type="button" className="btn-primary-pill" onClick={() => openExpenseModal(null)}>
+
+              <div className="hero-actions hero-enter" style={{ '--i': 5 }}>
+                <button type="button" className="btn-primary btn-magnetic" data-magnetic="" onClick={handleOpenNewExpense}>
+                  <span className="cta-glow" aria-hidden="true" />
+                  <span className="cta-ring" aria-hidden="true" />
+                  <span className="cta-ring cta-ring-delay" aria-hidden="true" />
                   <span>Record expense</span>
-                  <span className="btn-arrow" aria-hidden="true">→</span>
+                  <span className="btn-circle" aria-hidden="true">→</span>
                 </button>
+                <button type="button" className="btn-secondary" onClick={() => setBudgetModalOpen(true)}>
+                  Set monthly budget
+                </button>
+              </div>
+            </div>
+
+            <aside className="insight-pill-card hero-enter" style={{ '--i': 6 }} aria-label="Live budget insight">
+              <div className="insight-artwork" aria-hidden="true">
+                <svg className="insight-ring" viewBox="0 0 120 120" fill="none">
+                  <circle cx="60" cy="60" r="46" stroke="rgba(236,228,253,0.16)" strokeWidth="6" />
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="46"
+                    stroke="#14f195"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringOffset}
+                    transform="rotate(-90 60 60)"
+                  />
+                </svg>
+                <div className="insight-ring-center">
+                  <strong>{budgetValue > 0 ? `${Math.round(utilization)}%` : '—'}</strong>
+                  <span>USED</span>
+                </div>
+              </div>
+              <div className="insight-body">
+                <p className="insight-kicker">LIVE INSIGHT // {activeMonth}</p>
+                <h2 className="insight-title">{insightCopy.title}</h2>
+                <p className="insight-copy">{insightCopy.body}</p>
+                <button type="button" className="insight-cta" onClick={() => setBudgetModalOpen(true)}>
+                  Tune budget ↗
+                </button>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <div className="container">
+          {errorMessage ? (
+            <div className="banner error" role="alert">
+              <span>{errorMessage}</span>
+              <button type="button" className="btn-ghost-mono" onClick={() => loadDashboard()}>
+                RETRY
+              </button>
+            </div>
+          ) : null}
+          {message ? <div className="banner success" role="status">{message}</div> : null}
+        </div>
+
+        {/* 4-COLUMN RULED METRIC MATRIX */}
+        <section id="metrics" className="section-block proof-section">
+          <div className="speed-field" data-depth="0.12" aria-hidden="true">
+            <svg viewBox="0 0 1440 280" preserveAspectRatio="none" fill="none">
+              <defs>
+                <filter id="reactSpeedBlur" x="-10%" y="-40%" width="120%" height="180%">
+                  <feGaussianBlur stdDeviation="14" />
+                </filter>
+              </defs>
+              <ellipse className="svg-blur-glow" cx="420" cy="190" rx="340" ry="18" fill="#14f195" fillOpacity="0.16" filter="url(#reactSpeedBlur)" />
+              <ellipse className="svg-blur-glow" cx="1040" cy="215" rx="360" ry="20" fill="#14f195" fillOpacity="0.18" filter="url(#reactSpeedBlur)" />
+              <ellipse className="svg-blur-glow" cx="760" cy="175" rx="280" ry="16" fill="#9945ff" fillOpacity="0.14" filter="url(#reactSpeedBlur)" />
+            </svg>
+          </div>
+
+          <div className="container">
+            <div className="section-head" data-reveal="">
+              <h2 className="section-title">
+                <span className="w-med">Live telemetry.</span>{' '}
+                <span className="w-light">Every rupee accounted for.</span>
+              </h2>
+              <div className="section-head-actions">
+                <span className="mono-pill">{activeMonth}</span>
+                <button type="button" className="btn-secondary" onClick={() => loadDashboard()}>
+                  Refresh
+                </button>
+              </div>
+            </div>
+
+            <div className="proof-enclosure">
+              <div className="proof-grid">
+                <article className="proof-cell" data-reveal="" data-reveal-delay="0" data-shimmer="">
+                  <span className="shimmer-ring" aria-hidden="true" />
+                  <div className="proof-cell-top">
+                    <span className="proof-code">01 // BALANCE</span>
+                  </div>
+                  <div>
+                    <p className={`proof-value roll-number ${pulseMetrics ? 'is-pulsing' : ''}`}>
+                      {formatCompactCurrency(remaining)}
+                    </p>
+                    <p className="proof-label">Total Balance</p>
+                    <p className="proof-sub">
+                      {budgetValue > 0 ? `Safe runway: ${formatter.format(safeDaily)}/day` : 'Set a monthly budget'}
+                    </p>
+                  </div>
+                </article>
+
+                <article className="proof-cell" data-reveal="" data-reveal-delay="60" data-shimmer="">
+                  <span className="shimmer-ring" aria-hidden="true" />
+                  <div className="proof-cell-top">
+                    <span className="proof-code">02 // OUTFLOW</span>
+                  </div>
+                  <div>
+                    <p className={`proof-value roll-number ${pulseMetrics ? 'is-pulsing' : ''}`}>
+                      {formatCompactCurrency(totalSpent)}
+                    </p>
+                    <p className="proof-label">Monthly Spend</p>
+                    <p className="proof-sub">{summary?.expense_count ?? 0} transactions logged</p>
+                  </div>
+                </article>
+
+                <article className="proof-cell" data-reveal="" data-reveal-delay="120" data-shimmer="">
+                  <span className="shimmer-ring" aria-hidden="true" />
+                  <div className="proof-cell-top">
+                    <span className="proof-code">03 // RETENTION</span>
+                    <span className="state-chip" data-state={budgetState}>
+                      {budgetState === 'critical' ? 'OVER LIMIT' : budgetState === 'warning' ? 'ELEVATED' : 'HEALTHY'}
+                    </span>
+                  </div>
+                  <div>
+                    <p className={`proof-value roll-number ${pulseMetrics ? 'is-pulsing' : ''}`}>
+                      {budgetValue > 0 ? `${savingsRate.toFixed(1)}%` : '—'}
+                    </p>
+                    <p className="proof-label">Savings Rate</p>
+                    <p className="proof-sub">Budget cap: {formatter.format(budgetValue)}</p>
+                  </div>
+                </article>
+
+                <article className="proof-cell" data-reveal="" data-reveal-delay="180" data-shimmer="">
+                  <span className="shimmer-ring" aria-hidden="true" />
+                  <div className="proof-cell-top">
+                    <span className="proof-code">04 // DOMINANT</span>
+                  </div>
+                  <div>
+                    <p className="proof-value proof-value-cat">{topCategory ? topCategory.label : '—'}</p>
+                    <p className="proof-label">Top Category</p>
+                    <p className="proof-sub">
+                      {topCategory
+                        ? `${formatter.format(topCategory.value)} · ${topCategory.share.toFixed(0)}% of spend`
+                        : 'No spend logged yet'}
+                    </p>
+                  </div>
+                </article>
+              </div>
+
+              <div className="runway-strip">
+                <div className="runway-meta">
+                  <span className="runway-label">
+                    {budgetValue > 0
+                      ? `${formatter.format(totalSpent)} spent of ${formatter.format(budgetValue)} monthly allocation`
+                      : 'Configure a monthly budget in the planner to activate runway telemetry.'}
+                  </span>
+                  <span className="runway-readout">
+                    <span>BUDGET {formatter.format(budgetValue)}</span>
+                    <strong>{budgetValue > 0 ? `${utilization.toFixed(1)}%` : 'NO CAP'}</strong>
+                  </span>
+                </div>
+                <div className="progress-track">
+                  <div className={`progress-fill ${budgetState}`} style={{ width: `${progressWidth}%` }} />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* INTERACTIVE EXPENSE TERMINAL PANEL */}
+        <section id="terminal" className="section-block">
+          <div className="container">
+            <div className="section-head" data-reveal="">
+              <h2 className="section-title">
+                <span className="w-med">Ledger stream.</span>{' '}
+                <span className="w-light">Log, filter, and audit in real time.</span>
+              </h2>
+              <div className="section-head-actions">
                 <button
                   type="button"
-                  className="btn-glass-pill"
-                  onClick={() => {
-                    setBudgetError('');
-                    setBudgetInput(String(metrics.budget));
-                    setBudgetModalOpen(true);
-                  }}
+                  className="btn-primary"
+                  onClick={() => (formOpen ? setFormOpen(false) : handleOpenNewExpense())}
                 >
-                  <span>Set monthly budget</span>
-                </button>
-                <span className="shortcut-hint" aria-hidden="true">
-                  Press <kbd>N</kbd> to quick-log
-                </span>
-              </div>
-              <div className="preset-strip hero-stagger" style={{ '--stagger': 4 }} aria-label="One-tap demo expense presets">
-                <span className="preset-label">QUICK TEST:</span>
-                <button type="button" className="preset-pill" onClick={() => handleQuickPreset('Specialty Coffee & Croissant', 'Food', 150, 'Quick café stop')}>
-                  <span className="preset-plus">+₹150</span> Coffee
-                </button>
-                <button type="button" className="preset-pill" onClick={() => handleQuickPreset('Monthly Utility & Gas Bill', 'Bills', 1400, 'Recurring bill autopay')}>
-                  <span className="preset-plus">+₹1,400</span> Bills
-                </button>
-                <button type="button" className="preset-pill preset-pill-spike" onClick={() => handleQuickPreset('Hardware Upgrade Spike', 'Tech', 9500, 'High-ticket equipment spike')}>
-                  <span className="preset-plus">+₹9,500</span> Spike
+                  <span>{formOpen ? 'Close form' : 'Add expense'}</span>
+                  <span className="btn-circle" aria-hidden="true">{formOpen ? '×' : '+'}</span>
                 </button>
               </div>
             </div>
-          </section>
-        ) : null}
 
-        {/* C. Metrics & Budget Runway Section */}
-        {showSection('metrics') ? (
-          <section className="workspace-section" id="metrics-section" aria-labelledby="metrics-heading">
-            <div className="section-header is-visible" data-reveal="">
-              <div>
-                <p className="section-eyebrow">01 // RUNWAY TELEMETRY</p>
-                <h2 className="section-title" id="metrics-heading">Metrics &amp; Budget Runway</h2>
-              </div>
-              <span className="period-chip mono-num">{(MONTH_LABELS[activeMonth] || activeMonth).toUpperCase()}</span>
-            </div>
-
-            <article className="glass-card runway-card is-visible" data-stage={metrics.stage} data-reveal="">
-              <div className="runway-card-top">
-                <div className="runway-title-group">
-                  <span className="card-kicker">BUDGET RUNWAY MONITOR</span>
-                  <div className="runway-heading-row">
-                    <h3 className="card-heading">Monthly Utilization</h3>
-                    <span className="runway-stage-badge">{metrics.stageLabel}</span>
+            {formOpen ? (
+              <div className="editorial-form-panel">
+                <div className="editorial-form-head">
+                  <div>
+                    <p className="mono-kicker">
+                      {expenseForm.id ? 'ENTRY TERMINAL // EDIT RECORD' : 'ENTRY TERMINAL // NEW RECORD'}
+                    </p>
+                    <h3>{expenseForm.id ? `Edit "${expenseForm.title}"` : 'Record an expense'}</h3>
                   </div>
+                  <button type="button" className="icon-close" onClick={() => setFormOpen(false)}>
+                    ✕
+                  </button>
                 </div>
 
-                <div className="inline-budget-wrap">
-                  <span className="inline-budget-label">MONTHLY LIMIT</span>
-                  {!inlineBudgetOpen ? (
-                    <button
-                      type="button"
-                      className="inline-budget-btn mono-num"
-                      title="Click to edit monthly budget inline"
-                      onClick={() => {
-                        setInlineBudgetVal(String(metrics.budget));
-                        setInlineBudgetOpen(true);
-                      }}
-                    >
-                      <span>{formatINR(metrics.budget)}</span>
-                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <path d="M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.8 12.4 2.5 13.5l1.1-3.3 7.7-7.5Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-                      </svg>
-                    </button>
-                  ) : (
-                    <form
-                      className="inline-budget-form"
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        try {
-                          const saved = await persistBudget(inlineBudgetVal);
-                          setInlineBudgetOpen(false);
-                          pushToast(`Budget limit updated to ${formatINR(saved)}`, 'mint');
-                        } catch (err) {
-                          pushToast(err.message || 'Invalid budget amount', 'coral');
-                        }
-                      }}
-                    >
-                      <span className="inline-rupee">₹</span>
+                <form onSubmit={handleSaveExpense}>
+                  <div className="form-grid">
+                    <div className="field field-span-2">
+                      <label htmlFor="title">EXPENSE TITLE</label>
                       <input
-                        type="number"
-                        value={inlineBudgetVal}
-                        min="100"
-                        max="100000000"
-                        step="100"
-                        aria-label="Edit monthly budget limit in rupees"
-                        onChange={(e) => setInlineBudgetVal(e.target.value)}
+                        id="title"
+                        maxLength={120}
+                        value={expenseForm.title}
+                        onChange={(e) => setExpenseForm((prev) => ({ ...prev, title: e.target.value }))}
+                        placeholder="e.g. Specialty coffee & groceries"
+                        required
                       />
-                      <button type="submit" className="inline-save-btn">Save</button>
-                      <button type="button" className="inline-cancel-btn" onClick={() => setInlineBudgetOpen(false)} aria-label="Cancel">✕</button>
-                    </form>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="amount">AMOUNT (INR ₹)</label>
+                      <input
+                        id="amount"
+                        type="number"
+                        min="0.01"
+                        max={MAX_AMOUNT}
+                        step="0.01"
+                        value={expenseForm.amount}
+                        onChange={(e) => setExpenseForm((prev) => ({ ...prev, amount: e.target.value }))}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="expenseDate">DATE</label>
+                      <input
+                        id="expenseDate"
+                        type="date"
+                        value={expenseForm.expense_date}
+                        onChange={(e) => setExpenseForm((prev) => ({ ...prev, expense_date: e.target.value }))}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="category">CATEGORY</label>
+                      <input
+                        id="category"
+                        maxLength={60}
+                        value={expenseForm.category}
+                        onChange={(e) => setExpenseForm((prev) => ({ ...prev, category: e.target.value }))}
+                        required
+                      />
+                    </div>
+                    <div className="field field-span-3">
+                      <label htmlFor="notes">NOTES (OPTIONAL)</label>
+                      <input
+                        id="notes"
+                        maxLength={500}
+                        value={expenseForm.notes}
+                        onChange={(e) => setExpenseForm((prev) => ({ ...prev, notes: e.target.value }))}
+                        placeholder="Merchant or split notes"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-footer-bar">
+                    <div className="quick-cats">
+                      {DEFAULT_CATEGORIES.slice(0, 6).map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          className="quick-cat-chip"
+                          onClick={() => setExpenseForm((prev) => ({ ...prev, category: cat }))}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="form-actions">
+                      <button type="button" className="btn-secondary-sm" onClick={() => setFormOpen(false)}>
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn-primary btn-primary-sm">
+                        <span>{expenseForm.id ? 'Update record' : 'Save record'}</span>
+                        <span className="btn-circle btn-circle-sm" aria-hidden="true">→</span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            ) : null}
+
+            <div className="terminal-toolbar">
+              <div className="terminal-search">
+                <span>⌕</span>
+                <input
+                  type="search"
+                  placeholder="Search title, category, or notes…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') loadDashboard({ queryText: searchQuery });
+                  }}
+                />
+              </div>
+              <div className="terminal-toolbar-right">
+                <button
+                  type="button"
+                  className="btn-ghost-mono"
+                  onClick={() => loadDashboard({ queryText: searchQuery })}
+                >
+                  APPLY SEARCH
+                </button>
+                {(activeCategory !== 'ALL' || searchQuery) ? (
+                  <button
+                    type="button"
+                    className="btn-ghost-mono"
+                    onClick={() => {
+                      setActiveCategory('ALL');
+                      setSearchQuery('');
+                      loadDashboard({ category: 'ALL', queryText: '' });
+                    }}
+                  >
+                    RESET
+                  </button>
+                ) : null}
+                <button type="button" className="btn-ghost-mono" onClick={handleExportCsv}>
+                  EXPORT CSV
+                </button>
+              </div>
+            </div>
+
+            <div className="terminal-panel">
+              <aside className="terminal-rail" aria-label="Category filters">
+                <div>
+                  <div className="rail-header">
+                    <span className="scan-dot" aria-hidden="true" />
+                    <span className="rail-title">LEDGER // FILTER</span>
+                  </div>
+                  <div className="rail-filters" role="tablist" aria-label="Filter by category">
+                    {railCategories.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        role="tab"
+                        aria-selected={activeCategory === cat}
+                        className={`rail-filter-btn ${activeCategory === cat ? 'active' : ''}`}
+                        onClick={() => setActiveCategory(cat)}
+                      >
+                        <span>{cat}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="rail-footer">
+                  <div>
+                    <span className="rail-stat-label">VISIBLE TOTAL</span>
+                    <strong className="rail-stat-value">{formatter.format(visibleSubtotal)}</strong>
+                  </div>
+                  <div>
+                    <span className="rail-stat-label">API ENDPOINT</span>
+                    <span className="rail-engine">{API_BASE_URL}</span>
+                  </div>
+                </div>
+              </aside>
+
+              <div>
+                <div className="terminal-stream-head" aria-hidden="true">
+                  <span>IDX</span>
+                  <span>TRANSACTION / TIMESTAMP</span>
+                  <span className="col-amt">AMOUNT</span>
+                  <span>CATEGORY</span>
+                  <span className="col-act">OPS</span>
+                </div>
+
+                {expenses.length === 0 ? (
+                  <div className="empty-state">
+                    <strong>No transactions in current view</strong>
+                    <p>Record an expense or clear active filters to inspect your ledger.</p>
+                    <button type="button" className="btn-secondary-sm" onClick={handleOpenNewExpense}>
+                      + Record expense
+                    </button>
+                  </div>
+                ) : (
+                  expenses.map((item, index) => {
+                    const isConfirming = String(pendingDeleteId) === String(item.id);
+                    return (
+                      <article
+                        className="expense-row"
+                        key={item.id}
+                        data-reveal=""
+                        data-reveal-delay={Math.min(180, index * 30)}
+                      >
+                        <span className="row-idx">{String(index + 1).padStart(2, '0')}</span>
+                        <div className="row-main">
+                          <span className="row-title">{item.title}</span>
+                          <span className="row-meta">
+                            {item.expense_date}
+                            {item.notes ? ` · ${item.notes}` : ''}
+                          </span>
+                        </div>
+                        <span className="row-amount">{formatter.format(item.amount)}</span>
+                        <div className="row-category-cell">
+                          <span className="cat-dot" style={{ background: categoryColor(item.category, index) }} />
+                          <span className="row-category-tag">{item.category}</span>
+                        </div>
+                        <div className="row-actions">
+                          <button type="button" className="row-action-btn" onClick={() => handleEditExpense(item)}>
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className={`row-action-btn delete ${isConfirming ? 'confirming' : ''}`}
+                            onClick={() => handleDeleteExpense(item)}
+                          >
+                            {isConfirming ? 'Sure?' : 'Del'}
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <div className="velocity-analytics-grid">
+              <ComboExpenseChart
+                expenses={expenses}
+                budget={budgetValue}
+                animationTick={comboTick}
+                theme={theme}
+              />
+              <BehavioralFrequencyPanel
+                expenses={expenses}
+                budget={budgetValue}
+                animationTick={comboTick}
+                theme={theme}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* ANALYTICS CHARTS */}
+        <section id="analytics" className="section-block">
+          <div className="container">
+            <div className="section-head" data-reveal="">
+              <h2 className="section-title">
+                <span className="w-med">Capital allocation.</span>{' '}
+                <span className="w-light">Category mix &amp; 6-month velocity.</span>
+              </h2>
+            </div>
+
+            <div className="analytics-grid" data-reveal="">
+              <article className="analytics-panel">
+                <div>
+                  <p className="mono-kicker">DISTRIBUTION // ACTIVE MONTH</p>
+                  <h3>Category Breakdown</h3>
+                </div>
+                <div className="chart-canvas-wrap">
+                  {categoryChart.values?.length ? (
+                    <Doughnut data={categoryChartData} options={chartLegendOptions} />
+                  ) : (
+                    <p className="footer-tagline">Add expenses to view category breakdown.</p>
                   )}
                 </div>
-              </div>
-
-              <div className="runway-stats-grid">
-                <div className="runway-stat">
-                  <span className="stat-label">Monthly Budget Limit</span>
-                  <strong className="stat-value mono-num">{animBudget}</strong>
-                </div>
-                <div className="runway-stat">
-                  <span className="stat-label">Total Spent</span>
-                  <strong className="stat-value mono-num">{animSpent}</strong>
-                </div>
-                <div className="runway-stat">
-                  <span className="stat-label">Remaining Runway</span>
-                  <strong className={`stat-value mono-num ${metrics.remaining < 0 ? 'stat-accent-coral' : metrics.stage === 'safe' ? 'stat-accent-mint' : ''}`}>
-                    {animRemaining}
-                  </strong>
-                </div>
-                <div className="runway-stat">
-                  <span className="stat-label">Daily Safe-Spend Allowance</span>
-                  <strong className="stat-value mono-num stat-accent-mint">{animDaily}</strong>
-                  <span className="stat-sub mono-num">
-                    {activeMonth === 'all' ? '30-day rolling pace' : `${metrics.daysLeft} ${metrics.daysLeft === 1 ? 'day' : 'days'} remaining`}
-                  </span>
-                </div>
-              </div>
-
-              <div className="runway-bar-block">
-                <div className="runway-bar-meta">
-                  <span className="mono-num">{metrics.utilizedPct.toFixed(1)}% UTILIZED</span>
-                  <span className="mono-num runway-threshold-note">&lt;65% Safe · 65–89% Caution · ≥90% Alert</span>
-                </div>
-                <div className="runway-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(clamp(metrics.utilizedPct, 0, 100))}>
-                  <div className="runway-fill" style={{ width: `${clamp(metrics.utilizedPct, 0, 100).toFixed(2)}%` }} />
-                  <span className="runway-tick" style={{ left: '65%' }} aria-hidden="true" />
-                  <span className="runway-tick" style={{ left: '90%' }} aria-hidden="true" />
-                </div>
-              </div>
-            </article>
-
-            <div className="kpi-grid">
-              <article className="glass-card kpi-card is-visible" data-reveal="">
-                <div className="kpi-top">
-                  <span className="kpi-label">Total Balance</span>
-                  <span className={`kpi-badge mono-num ${metrics.balanceBadgeClass}`}>{metrics.balanceBadge}</span>
-                </div>
-                <p className={`kpi-value mono-num ${metrics.remaining < 0 ? 'stat-accent-coral' : ''}`}>{animRemaining}</p>
-                <p className="kpi-foot">Monthly Budget minus Total Spend</p>
               </article>
 
-              <article className="glass-card kpi-card is-visible" data-reveal="">
-                <div className="kpi-top">
-                  <span className="kpi-label">Monthly Spend</span>
-                  <span className="kpi-badge kpi-badge-violet mono-num">
-                    {String(monthExpenses.length).padStart(2, '0')} {monthExpenses.length === 1 ? 'TXN' : 'TXNS'}
-                  </span>
+              <article className="analytics-panel">
+                <div>
+                  <p className="mono-kicker">TRAJECTORY // 6 MONTHS</p>
+                  <h3>Monthly Spend vs Budget</h3>
                 </div>
-                <p className="kpi-value mono-num">{animSpent}</p>
-                <p className="kpi-foot">Avg {formatINR(metrics.avgTx)} per transaction</p>
+                <div className="chart-canvas-wrap">
+                  <Line data={historyChartData} options={lineChartOptions} />
+                </div>
               </article>
+            </div>
+          </div>
+        </section>
 
-              <article className="glass-card kpi-card is-visible" data-reveal="">
-                <div className="kpi-top">
-                  <span className="kpi-label">Remaining Runway</span>
-                  <span className="kpi-badge kpi-badge-neutral mono-num">
-                    TOP: {metrics.topEntry ? metrics.topEntry[0].toUpperCase() : '—'}
-                  </span>
-                </div>
-                <p className="kpi-value mono-num">{animRunwayPct}</p>
-                <p className="kpi-foot">
-                  {metrics.topEntry && metrics.totalSpent > 0
-                    ? `${metrics.topEntry[0]} leads at ${formatINR(metrics.topEntry[1])} (${((metrics.topEntry[1] / metrics.totalSpent) * 100).toFixed(0)}% of spend)`
-                    : 'No transactions recorded yet'}
+        {/* TRANSLUCENT ACTION TILES */}
+        <section id="tools" className="section-block tools-section">
+          <div className="container">
+            <div className="tools-stage">
+              <div className="tools-glow" data-depth="0.1" aria-hidden="true">
+                <span className="tools-orb tools-orb-violet" />
+                <span className="tools-orb tools-orb-mint" />
+                <div className="tools-wireframe" />
+              </div>
+
+              <div className="tools-header" data-reveal="">
+                <h2 className="section-title">
+                  <span className="w-med">Precision tools.</span>{' '}
+                  <span className="w-light">Built for daily financial clarity.</span>
+                </h2>
+                <p className="tools-support">
+                  Adjust monthly caps, analyze category velocity, or export clean CSV ledgers straight from the browser.
                 </p>
-              </article>
-            </div>
-          </section>
-        ) : null}
-
-        {/* D. Transaction Ledger Section */}
-        {showSection('ledger') ? (
-          <section className="workspace-section" id="ledger-section" aria-labelledby="ledger-heading">
-            <div className="section-header is-visible" data-reveal="">
-              <div>
-                <p className="section-eyebrow">02 // AUDITABLE STREAM</p>
-                <h2 className="section-title" id="ledger-heading">Transaction Ledger</h2>
               </div>
-              <button type="button" className="btn-inline-add" onClick={() => openExpenseModal(null)}>+ Record expense</button>
-            </div>
 
-            <div className="glass-card ledger-card is-visible" data-reveal="">
-              <div className="ledger-toolbar">
-                <div className="search-box">
-                  <svg className="search-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <circle cx="9" cy="9" r="6" stroke="currentColor" strokeWidth="1.7" />
-                    <path d="M13.5 13.5L17.5 17.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+              <div className="action-grid">
+                <button
+                  type="button"
+                  className="action-tile"
+                  data-reveal=""
+                  data-reveal-delay="0"
+                  data-shimmer=""
+                  onClick={() => setBudgetModalOpen(true)}
+                >
+                  <span className="shimmer-ring" aria-hidden="true" />
+                  <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                    <rect x="6" y="8" width="28" height="24" rx="4" stroke="#ffffff" strokeWidth="1.6" />
+                    <path d="M6 15H34" stroke="#ffffff" strokeWidth="1.6" />
+                    <path d="M12 22H20M12 26H17" stroke="#14f195" strokeWidth="1.8" strokeLinecap="round" />
                   </svg>
-                  <input
-                    type="search"
-                    className="search-input"
-                    value={searchQuery}
-                    placeholder="Search merchant, title, or note…"
-                    aria-label="Search transactions by keyword"
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                  />
-                </div>
-                <label className="sort-wrap" htmlFor="ledger-sort-select">
-                  <span className="sort-label">SORT</span>
-                  <select id="ledger-sort-select" className="sort-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-                    <option value="newest">Newest First</option>
-                    <option value="highest">Highest Amount</option>
-                    <option value="lowest">Lowest Amount</option>
-                  </select>
-                </label>
+                  <span className="action-tile-copy">
+                    <strong>Budget Planner</strong>
+                    <span>Set monthly spending limits and recalculate safe daily rupee runway.</span>
+                  </span>
+                  <span className="action-tile-meta">OPEN PLANNER ↗</span>
+                </button>
+
+                <a className="action-tile" href="#analytics" data-reveal="" data-reveal-delay="75" data-shimmer="">
+                  <span className="shimmer-ring" aria-hidden="true" />
+                  <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                    <circle cx="20" cy="20" r="13" stroke="#ffffff" strokeWidth="1.6" />
+                    <path d="M20 7V20L30 26" stroke="#9945ff" strokeWidth="1.8" strokeLinecap="round" />
+                    <path d="M20 20L11 28" stroke="#14f195" strokeWidth="1.8" strokeLinecap="round" />
+                  </svg>
+                  <span className="action-tile-copy">
+                    <strong>Category Breakdown</strong>
+                    <span>Inspect category share and 6-month spending velocity charts.</span>
+                  </span>
+                  <span className="action-tile-meta">VIEW CHARTS ↓</span>
+                </a>
+
+                <button
+                  type="button"
+                  className="action-tile"
+                  data-reveal=""
+                  data-reveal-delay="150"
+                  data-shimmer=""
+                  onClick={handleExportCsv}
+                >
+                  <span className="shimmer-ring" aria-hidden="true" />
+                  <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                    <path
+                      d="M20 7V24M20 24L13.5 17.5M20 24L26.5 17.5"
+                      stroke="#14f195"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M8 26V30C8 31.6569 9.34315 33 11 33H29C30.6569 33 32 31.6569 32 30V26"
+                      stroke="#ffffff"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <span className="action-tile-copy">
+                    <strong>CSV Export</strong>
+                    <span>Download a clean spreadsheet of your active month&apos;s transactions.</span>
+                  </span>
+                  <span className="action-tile-meta">EXPORT LEDGER ↓</span>
+                </button>
               </div>
-
-              <div className="category-pills-bar" role="group" aria-label="Filter ledger by category">
-                {['All', ...CATEGORIES].map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    className={`cat-filter-pill ${activeCategory === cat ? 'is-active' : ''}`}
-                    aria-pressed={activeCategory === cat}
-                    onClick={() => setActiveCategory(cat)}
-                  >
-                    <span>{cat}</span>
-                    <span className="cat-filter-count">{categoryCounts[cat] || 0}</span>
-                  </button>
-                ))}
-              </div>
-
-              {filteredExpenses.length > 0 ? (
-                <div className="ledger-table-wrap">
-                  <table className="ledger-table" aria-label="Expense transactions">
-                    <thead>
-                      <tr>
-                        <th scope="col">Date</th>
-                        <th scope="col">Description / Merchant</th>
-                        <th scope="col">Category</th>
-                        <th scope="col" className="col-amount">Amount (₹)</th>
-                        <th scope="col" className="col-actions"><span className="sr-only">Actions</span></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredExpenses.map((item) => (
-                        <tr key={item.id} className="ledger-row">
-                          <td className="cell-date">{formatDateDisplay(item.expense_date)}</td>
-                          <td className="cell-merchant">
-                            <span className="cell-merchant-title">{item.title}</span>
-                            {item.notes ? <span className="cell-merchant-note">{item.notes}</span> : null}
-                          </td>
-                          <td className="cell-category">
-                            <span className="cat-pill" data-cat={item.category}>{item.category}</span>
-                          </td>
-                          <td className="col-amount cell-amount">{formatINR(item.amount)}</td>
-                          <td className="col-actions">
-                            <div className="row-actions">
-                              <button type="button" className="row-action-btn" title={`Edit ${item.title}`} aria-label={`Edit ${item.title}`} onClick={() => openExpenseModal(item)}>
-                                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                                  <path d="M13.8 3.2a1.8 1.8 0 0 1 2.5 2.5L7.1 14.9 3.5 16l1.1-3.6 9.2-9.2Z" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                                </svg>
-                              </button>
-                              <button type="button" className="row-action-btn btn-delete" title={`Delete ${item.title}`} aria-label={`Delete ${item.title}`} onClick={() => handleDeleteExpense(item)}>
-                                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                                  <path d="M4.5 6h11M8 6V4.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V6m-6 0v9.5a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                                </svg>
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="ledger-empty">
-                  <div className="empty-vault-art" aria-hidden="true">
-                    <svg width="56" height="56" viewBox="0 0 56 56" fill="none">
-                      <rect x="7" y="10" width="42" height="36" rx="10" stroke="currentColor" strokeWidth="1.6" strokeDasharray="4 3" />
-                      <circle cx="28" cy="28" r="9" stroke="#8B5CF6" strokeWidth="1.8" />
-                      <circle cx="28" cy="28" r="3" fill="#10B981" />
-                    </svg>
-                  </div>
-                  <h3 className="empty-title">No transactions match this filter</h3>
-                  <p className="empty-copy">Adjust your keyword or category filter, or log a new expense into your local vault.</p>
-                  <div className="empty-actions">
-                    <button type="button" className="btn-primary-pill btn-sm" onClick={() => openExpenseModal(null)}>Record first expense →</button>
-                    {(activeCategory !== 'All' || searchQuery.trim() !== '') ? (
-                      <button type="button" className="btn-glass-pill btn-sm" onClick={() => { setActiveCategory('All'); setSearchQuery(''); }}>Clear filters</button>
-                    ) : null}
-                  </div>
-                </div>
-              )}
-
-              <footer className="ledger-footer">
-                <span className="mono-num">Showing {filteredExpenses.length} of {monthExpenses.length} transactions</span>
-                <span className="mono-num">Filtered Sum: {formatINR(filteredSum)}</span>
-              </footer>
             </div>
-          </section>
-        ) : null}
+          </div>
+        </section>
 
-        {/* E. Visual Analytics Section */}
-        {showSection('breakdown') ? (
-          <section className="workspace-section" id="breakdown-section" aria-labelledby="breakdown-heading">
-            <div className="section-header is-visible" data-reveal="">
+        {/* BUILT BY / CORE TEAM */}
+        <section id="team" className="section-block team-section">
+          <div className="team-glow" data-depth="0.14" aria-hidden="true">
+            <span className="team-orb team-orb-violet" />
+            <span className="team-orb team-orb-mint" />
+          </div>
+
+          <div className="container">
+            <div className="section-head team-head" data-reveal="">
               <div>
-                <p className="section-eyebrow">03 // VISUAL ANALYTICS</p>
-                <h2 className="section-title" id="breakdown-heading">Spend Breakdown &amp; Behavioral Telemetry</h2>
+                <p className="mono-kicker team-kicker">
+                  <span className="scan-dot" aria-hidden="true" />
+                  BUILT BY // CORE TEAM
+                </p>
+                <h2 className="section-title">
+                  <span className="w-med">Three builders.</span>{' '}
+                  <span className="w-light">One relentless ledger.</span>
+                </h2>
               </div>
-            </div>
-
-            <div className="analytics-dual-grid">
-              <ComboExpenseChart expenses={filteredExpenses} budget={metrics.budget} animationTick={animTick} theme={theme} />
-              <BehavioralFrequencyPanel expenses={monthExpenses} budget={metrics.budget} animationTick={animTick} theme={theme} />
-            </div>
-          </section>
-        ) : null}
-
-        {/* F. Data Vault Tools Section */}
-        {showSection('tools') ? (
-          <section className="workspace-section" id="tools-section" aria-labelledby="tools-heading">
-            <div className="section-header is-visible" data-reveal="">
-              <div>
-                <p className="section-eyebrow">04 // DATA PORTABILITY</p>
-                <h2 className="section-title" id="tools-heading">Data Vault Tools</h2>
-              </div>
-              <span className="period-chip mono-num">ZERO-CLOUD · LOCAL ONLY</span>
-            </div>
-
-            <div className="tools-grid">
-              <button type="button" className="glass-card tool-card is-visible" onClick={handleExportCsv}>
-                <span className="tool-icon tool-icon-mint" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                </span>
-                <span className="tool-meta mono-num">SPREADSHEET</span>
-                <strong className="tool-title">Export CSV</strong>
-                <span className="tool-desc">Download a clean CSV ledger (Date, Title, Category, Amount_INR) ready for Excel or Sheets.</span>
-              </button>
-
-              <button type="button" className="glass-card tool-card is-visible" onClick={handleExportJson}>
-                <span className="tool-icon tool-icon-violet" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M8 4H6a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-                </span>
-                <span className="tool-meta mono-num">SNAPSHOT</span>
-                <strong className="tool-title">Export JSON Backup</strong>
-                <span className="tool-desc">Save a full encrypted-ready JSON snapshot of your budgets, currency, and expense vault.</span>
-              </button>
-
-              <button type="button" className="glass-card tool-card is-visible" onClick={() => importInputRef.current?.click()}>
-                <span className="tool-icon tool-icon-sky" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 15V3m0 0l-4 4m4-4l4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                </span>
-                <span className="tool-meta mono-num">RESTORE</span>
-                <strong className="tool-title">Import JSON Backup</strong>
-                <span className="tool-desc">Validate and restore a previously exported Spendbook .json backup into localStorage.</span>
-              </button>
-              <input ref={importInputRef} type="file" accept=".json,application/json" hidden onChange={handleImportJson} />
-
-              <button type="button" className="glass-card tool-card is-visible" onClick={handleResetDemo}>
-                <span className="tool-icon tool-icon-amber" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                </span>
-                <span className="tool-meta mono-num">STARTER SEED</span>
-                <strong className="tool-title">Reset Demo Data</strong>
-                <span className="tool-desc">Restore curated Indian Rupee (₹) starter transactions across Oct–Dec 2026 in one click.</span>
-              </button>
-            </div>
-          </section>
-        ) : null}
-
-        {/* G. Core Team Showcase */}
-        {showSection('team') ? (
-          <section className="workspace-section team-section" id="team-section" aria-labelledby="team-heading">
-            <div className="section-header is-visible" data-reveal="">
-              <div>
-                <p className="section-eyebrow">05 // CORE ARCHITECTS</p>
-                <h2 className="section-title" id="team-heading">Core Team</h2>
-              </div>
-              <span className="period-chip mono-num">BUILT WITH PRECISION</span>
+              <p className="team-support">
+                Spendbook is designed, engineered, and shipped by a three-person core team building faster, more honest money tools.
+              </p>
             </div>
 
             <div className="team-grid">
-              <article className="glass-card team-card is-visible">
-                <div className="team-card-top">
-                  <span className="team-index mono-num">01 // CORE</span>
-                  <span className="team-badge mono-num">CORE CONTRIBUTOR</span>
+              {CORE_TEAM.map((member) => (
+                <div
+                  className={`team-card-wrap ${member.isCreator ? 'team-card-wrap-creator' : ''}`}
+                  key={member.name}
+                  data-reveal=""
+                  data-reveal-delay={member.delay}
+                >
+                  {member.isCreator ? <span className="creator-halo" aria-hidden="true" /> : null}
+                  {member.isCreator ? (
+                    <article className="team-card team-card-creator" data-tilt="" data-shimmer="">
+                      <div className="team-card-surface">
+                        <span className="team-card-glow" aria-hidden="true" />
+                        <div className="team-card-top">
+                          <span className="team-index">{member.index}</span>
+                          <span className="creator-badge">
+                            <span className="status-pulse" aria-hidden="true" />
+                            {member.badge}
+                          </span>
+                        </div>
+                        <div className="team-avatar team-avatar-creator" aria-hidden="true">
+                          <span className="team-avatar-ring" />
+                          <span className="team-avatar-core">{member.initial}</span>
+                        </div>
+                        <div className="creator-identity">
+                          <h3 className="team-name">{member.name}</h3>
+                          <p className="creator-role">{member.role}</p>
+                          <span className="creator-signature-line" aria-hidden="true" />
+                        </div>
+                        <p className="team-bio">{member.bio}</p>
+                        <div className="team-meta creator-meta">
+                          <span>SPENDBOOK // CREATOR</span>
+                          <span aria-hidden="true">✦</span>
+                        </div>
+                      </div>
+                    </article>
+                  ) : (
+                    <article className="team-card" data-tilt="" data-shimmer="">
+                      <span className="team-card-glow" aria-hidden="true" />
+                      <span className="shimmer-ring" aria-hidden="true" />
+                      <div className="team-card-top">
+                        <span className="team-index">{member.index}</span>
+                        <span className="team-status">
+                          <span className="status-pulse" aria-hidden="true" />
+                          SHIPPING
+                        </span>
+                      </div>
+                      <div className="team-avatar" aria-hidden="true">
+                        <span className="team-avatar-ring" />
+                        <span className="team-avatar-core">{member.initial}</span>
+                      </div>
+                      <h3 className="team-name">{member.name}</h3>
+                      <span className="team-badge">{member.badge}</span>
+                      <p className="team-bio">{member.bio}</p>
+                      <div className="team-meta">
+                        <span>SPENDBOOK // 2026</span>
+                        <span aria-hidden="true">→</span>
+                      </div>
+                    </article>
+                  )}
                 </div>
-                <div className="team-avatar" aria-hidden="true">S</div>
-                <h3 className="team-name">Suvadeep</h3>
-                <p className="team-role">Co-Builder &amp; Core Contributor</p>
-                <p className="team-bio">Co-architect of Spendbook, refining transaction workflows, category filtering, and everyday ledger ergonomics.</p>
-              </article>
-
-              <article className="team-card team-card-creator is-visible">
-                <div className="creator-conic-border" aria-hidden="true" />
-                <div className="creator-ambient-glow" aria-hidden="true" />
-                <div className="creator-card-inner">
-                  <div className="team-card-top">
-                    <span className="team-index mono-num">02 // CREATOR</span>
-                    <span className="creator-badge mono-num">
-                      <span className="creator-badge-dot" aria-hidden="true" />
-                      PROJECT CREATOR
-                    </span>
-                  </div>
-                  <div className="team-avatar team-avatar-creator" aria-hidden="true">T</div>
-                  <h3 className="team-name team-name-creator">Tushar</h3>
-                  <div className="creator-accent-line" aria-hidden="true" />
-                  <p className="team-role team-role-creator">Project Creator &amp; Lead Architect</p>
-                  <p className="team-bio">Creator of Spendbook, engineering the precision paise engine, dual-canvas telemetry suite, and luminous Local Vault interface.</p>
-                </div>
-              </article>
-
-              <article className="glass-card team-card is-visible">
-                <div className="team-card-top">
-                  <span className="team-index mono-num">03 // CORE</span>
-                  <span className="team-badge mono-num">CORE CONTRIBUTOR</span>
-                </div>
-                <div className="team-avatar" aria-hidden="true">U</div>
-                <h3 className="team-name">Utsab</h3>
-                <p className="team-role">Co-Builder &amp; Core Contributor</p>
-                <p className="team-bio">Co-architect of Spendbook, driving visual craft, analytics clarity, and cross-device performance across releases.</p>
-              </article>
+              ))}
             </div>
-          </section>
-        ) : null}
+          </div>
+        </section>
       </main>
 
+      {/* MONUMENTAL CONTOUR FOOTER */}
       <footer className="site-footer">
-        <div className="footer-inner">
-          <div className="notice-banner" role="note">
-            <span className="notice-dot" aria-hidden="true" />
-            <span>
-              <strong>Self-Contained Local Vault:</strong>{' '}
-              {vaultMode === 'api'
-                ? 'Synced live with your local Flask API backend.'
-                : 'Running privately in browser localStorage when the backend API is not running.'}
-            </span>
+        <div className="footer-container">
+          <div className="footer-grid">
+            <div className="footer-col">
+              <a className="brand" href="#top">
+                <BrandGlyph />
+                <span className="brand-name">Spendbook</span>
+              </a>
+              <p className="footer-tagline">Luminous dark-mode expense ledger connected to your live API.</p>
+            </div>
+            <div className="footer-col">
+              <h3 className="footer-label">WORKSPACE</h3>
+              <a href="#metrics">Live Telemetry</a>
+              <a href="#terminal">Ledger Terminal</a>
+              <a href="#analytics">Analytics</a>
+              <a href="#tools">Control Tools</a>
+              <a href="#team">Core Team</a>
+            </div>
+            <div className="footer-col">
+              <h3 className="footer-label">ACTIONS</h3>
+              <button type="button" className="footer-link-btn" onClick={handleOpenNewExpense}>
+                Record Expense
+              </button>
+              <button type="button" className="footer-link-btn" onClick={() => setBudgetModalOpen(true)}>
+                Budget Planner
+              </button>
+              <button type="button" className="footer-link-btn" onClick={handleExportCsv}>
+                Export CSV
+              </button>
+            </div>
+            <div className="footer-col">
+              <h3 className="footer-label">API STATUS</h3>
+              <p className="footer-tagline">Connected endpoint: {API_BASE_URL}</p>
+              <p className="footer-tagline">{loading ? 'Refreshing metrics…' : 'Ready for live writes.'}</p>
+            </div>
           </div>
-          <div className="footer-meta">
-            <span className="mono-num">SPENDBOOK // EXPENSE LEDGER · INR (₹)</span>
-            <span className="mono-num">ZERO TRACKERS · 60FPS HARDWARE ACCELERATED</span>
+
+          <div className="footer-legal">
+            <span>© 2026 Spendbook Expense Ledger</span>
+            <span className="footer-mono-meta">LUMINOUS MARKET MACHINERY · REACT + VITE</span>
           </div>
+        </div>
+
+        <div className="contour-sculpture" aria-hidden="true">
+          <div className="contour-fade" />
+          <svg className="contour-svg" viewBox="0 0 1600 320" preserveAspectRatio="xMidYMin slice" fill="none">
+            <g
+              fontFamily="Inter, Helvetica, Arial, sans-serif"
+              fontWeight="700"
+              letterSpacing="-0.02em"
+              textAnchor="middle"
+            >
+              {CONTOUR_OFFSETS.map((layer, index) => (
+                <g
+                  key={index}
+                  transform={`translate(${layer.x}, ${layer.y})`}
+                  stroke={layer.stroke}
+                  strokeWidth={layer.width}
+                >
+                  <text x="800" y="236" fontSize="226">SPENDBOOK</text>
+                </g>
+              ))}
+            </g>
+          </svg>
         </div>
       </footer>
 
-      {/* H. Quick-Entry Expense Modal */}
-      {expenseModalOpen ? (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="expense-modal-title" onClick={(e) => { if (e.target === e.currentTarget) setExpenseModalOpen(false); }}>
-          <div className="modal-panel">
-            <header className="modal-header">
+      {/* BUDGET PLANNER MODAL */}
+      {budgetModalOpen ? (
+        <div className="modal-backdrop" onClick={() => setBudgetModalOpen(false)}>
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="editorial-form-head">
               <div>
-                <p className="card-kicker">{formState.id ? 'EDIT ENTRY // LOCAL VAULT' : 'NEW ENTRY // LOCAL VAULT'}</p>
-                <h2 className="modal-title" id="expense-modal-title">{formState.id ? 'Edit Expense' : 'Record Expense'}</h2>
+                <p className="mono-kicker">BUDGET PLANNER // {activeMonth}</p>
+                <h3>Set monthly budget</h3>
               </div>
-              <button type="button" className="modal-close" aria-label="Close modal" onClick={() => setExpenseModalOpen(false)}>✕</button>
-            </header>
-
-            <form className="modal-form" onSubmit={handleExpenseSubmit} noValidate>
-              <div className="field-group">
-                <label htmlFor="react-exp-title" className="field-label">Description / Merchant</label>
+              <button type="button" className="icon-close" onClick={() => setBudgetModalOpen(false)}>
+                ✕
+              </button>
+            </div>
+            <p className="modal-desc">
+              Configure your monthly rupee allocation. Balance, utilization, and savings rate update immediately.
+            </p>
+            <form onSubmit={handleSaveBudget}>
+              <div className="field">
+                <label htmlFor="budgetAmount">MONTHLY BUDGET (INR ₹)</label>
                 <input
-                  id="react-exp-title"
-                  type="text"
-                  className="field-input"
-                  placeholder="e.g., Fiber Broadband, Specialty Coffee, Metro Pass"
-                  maxLength={120}
-                  value={formState.title}
-                  onChange={(e) => setFormState((s) => ({ ...s, title: e.target.value }))}
+                  id="budgetAmount"
+                  type="number"
+                  min="0"
+                  max={MAX_AMOUNT}
+                  step="0.01"
+                  value={budgetAmount}
+                  onChange={(e) => setBudgetAmount(e.target.value)}
                   required
                 />
               </div>
-
-              <div className="field-row-2">
-                <div className="field-group">
-                  <label htmlFor="react-exp-amount" className="field-label">Amount (₹)</label>
-                  <div className="amount-input-wrap">
-                    <span className="amount-prefix mono-num">₹</span>
-                    <input
-                      id="react-exp-amount"
-                      type="number"
-                      className="field-input mono-num"
-                      placeholder="0.00"
-                      min="0.01"
-                      max="100000000"
-                      step="0.01"
-                      inputMode="decimal"
-                      value={formState.amount}
-                      onChange={(e) => setFormState((s) => ({ ...s, amount: e.target.value }))}
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="field-group">
-                  <label htmlFor="react-exp-date" className="field-label">Date</label>
-                  <input
-                    id="react-exp-date"
-                    type="date"
-                    className="field-input mono-num"
-                    value={formState.expense_date}
-                    onChange={(e) => setFormState((s) => ({ ...s, expense_date: e.target.value }))}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="field-group">
-                <span className="field-label">Category</span>
-                <div className="modal-cat-pills" role="radiogroup" aria-label="Expense category">
-                  {CATEGORIES.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      role="radio"
-                      aria-checked={formState.category === cat}
-                      className={`modal-cat-pill ${formState.category === cat ? 'is-selected' : ''}`}
-                      onClick={() => setFormState((s) => ({ ...s, category: cat }))}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="react-exp-notes" className="field-label">Notes <span className="field-opt">(optional)</span></label>
-                <input
-                  id="react-exp-notes"
-                  type="text"
-                  className="field-input"
-                  placeholder="Reference, split info, or tag"
-                  maxLength={180}
-                  value={formState.notes}
-                  onChange={(e) => setFormState((s) => ({ ...s, notes: e.target.value }))}
-                />
-              </div>
-
-              {formError ? <p className="form-error" role="alert">{formError}</p> : null}
-
-              <footer className="modal-actions">
-                <button type="button" className="btn-glass-pill" onClick={() => setExpenseModalOpen(false)}>Cancel</button>
-                <button type="submit" className="btn-primary-pill">{formState.id ? 'Update Entry' : 'Save to Local Vault'}</button>
-              </footer>
-            </form>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Budget Modal */}
-      {budgetModalOpen ? (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="budget-modal-title" onClick={(e) => { if (e.target === e.currentTarget) setBudgetModalOpen(false); }}>
-          <div className="modal-panel modal-panel-sm">
-            <header className="modal-header">
-              <div>
-                <p className="card-kicker">RUNWAY CAP // INR</p>
-                <h2 className="modal-title" id="budget-modal-title">Set Monthly Budget</h2>
-              </div>
-              <button type="button" className="modal-close" aria-label="Close modal" onClick={() => setBudgetModalOpen(false)}>✕</button>
-            </header>
-
-            <form className="modal-form" onSubmit={handleBudgetSubmit} noValidate>
-              <div className="field-group">
-                <label htmlFor="react-budget-input" className="field-label">
-                  Monthly Limit (₹) for <span className="mono-num">{MONTH_LABELS[activeMonth] || activeMonth}</span>
-                </label>
-                <div className="amount-input-wrap">
-                  <span className="amount-prefix mono-num">₹</span>
-                  <input
-                    id="react-budget-input"
-                    type="number"
-                    className="field-input mono-num"
-                    min="100"
-                    max="100000000"
-                    step="100"
-                    inputMode="decimal"
-                    value={budgetInput}
-                    onChange={(e) => setBudgetInput(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="budget-presets" aria-label="Quick budget presets">
-                {[30000, 50000, 75000, 100000].map((val) => (
-                  <button key={val} type="button" className="budget-chip mono-num" onClick={() => setBudgetInput(String(val))}>
-                    ₹{val.toLocaleString('en-IN')}
+              <div className="quick-cats" style={{ marginTop: '12px' }}>
+                {[25000, 50000, 75000, 100000].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className="quick-cat-chip"
+                    onClick={() => setBudgetAmount(String(preset))}
+                  >
+                    ₹{preset.toLocaleString('en-IN')}
                   </button>
                 ))}
               </div>
-
-              {budgetError ? <p className="form-error" role="alert">{budgetError}</p> : null}
-
-              <footer className="modal-actions">
-                <button type="button" className="btn-glass-pill" onClick={() => setBudgetModalOpen(false)}>Cancel</button>
-                <button type="submit" className="btn-primary-pill">Update Budget Cap</button>
-              </footer>
+              <div className="modal-actions">
+                <button type="button" className="btn-secondary-sm" onClick={() => setBudgetModalOpen(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary btn-primary-sm">
+                  <span>Save budget</span>
+                  <span className="btn-circle btn-circle-sm" aria-hidden="true">→</span>
+                </button>
+              </div>
             </form>
           </div>
         </div>
       ) : null}
-
-      {/* Blurred Glass Toasts */}
-      <div className="toast-region" aria-live="polite" aria-atomic="true">
-        {toasts.map((t) => (
-          <div key={t.id} className="toast-pill" data-tone={t.tone}>
-            <span className="toast-msg">
-              <span className="toast-dot" />
-              <span>{t.message}</span>
-            </span>
-            {t.undoAction ? (
-              <button
-                type="button"
-                className="toast-undo-btn"
-                onClick={() => {
-                  setToasts((prev) => prev.filter((item) => item.id !== t.id));
-                  t.undoAction();
-                }}
-              >
-                Undo
-              </button>
-            ) : null}
-          </div>
-        ))}
-      </div>
-    </>
+    </div>
   );
 }
+
+export default App;
