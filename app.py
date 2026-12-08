@@ -93,8 +93,20 @@ def create_app() -> Flask:
         month = request.args.get("month")
         category = request.args.get("category")
         query_text = request.args.get("q")
+        start = request.args.get("start")
+        end = request.args.get("end")
 
-        rows = fetch_expenses(month=month, category=category, query_text=query_text)
+        parsed_filters, filter_error = parse_expense_list_filters(month=month, start=start, end=end)
+        if filter_error:
+            return jsonify({"error": filter_error}), 400
+
+        rows = fetch_expenses(
+            month=parsed_filters["month"],
+            category=category,
+            query_text=query_text,
+            start_date=parsed_filters["start"],
+            end_date=parsed_filters["end"],
+        )
         return jsonify({"items": rows, "count": len(rows)})
 
     @app.post("/api/expenses")
@@ -271,6 +283,48 @@ def sanitize_month(raw_month: str | None) -> str:
     return date.today().strftime("%Y-%m")
 
 
+def parse_expense_list_filters(
+    *, month: str | None, start: str | None, end: str | None
+) -> tuple[dict[str, str | None], str | None]:
+    normalized_month = month.strip() if isinstance(month, str) else None
+    normalized_start = start.strip() if isinstance(start, str) else None
+    normalized_end = end.strip() if isinstance(end, str) else None
+
+    if normalized_month == "":
+        normalized_month = None
+    if normalized_start == "":
+        normalized_start = None
+    if normalized_end == "":
+        normalized_end = None
+
+    if normalized_month and (normalized_start or normalized_end):
+        return {}, "Month filter cannot be combined with start or end"
+
+    start_date_obj: date | None = None
+    end_date_obj: date | None = None
+
+    if normalized_start:
+        try:
+            start_date_obj = datetime.strptime(normalized_start, "%Y-%m-%d").date()
+        except ValueError:
+            return {}, "Start date must be in YYYY-MM-DD format"
+
+    if normalized_end:
+        try:
+            end_date_obj = datetime.strptime(normalized_end, "%Y-%m-%d").date()
+        except ValueError:
+            return {}, "End date must be in YYYY-MM-DD format"
+
+    if start_date_obj and end_date_obj and start_date_obj > end_date_obj:
+        return {}, "Start date cannot be after end date"
+
+    return {
+        "month": normalized_month,
+        "start": normalized_start,
+        "end": normalized_end,
+    }, None
+
+
 def validate_expense_payload(payload: dict[str, Any]) -> dict[str, Any]:
     title = str(payload.get("title", "")).strip()
     category = str(payload.get("category", "")).strip()
@@ -311,6 +365,8 @@ def fetch_expenses(
     month: str | None = None,
     category: str | None = None,
     query_text: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
 ) -> list[dict[str, Any]]:
     filters: list[str] = []
     values: list[Any] = []
@@ -319,6 +375,14 @@ def fetch_expenses(
         month = sanitize_month(month)
         filters.append("substr(expense_date, 1, 7) = ?")
         values.append(month)
+
+    if start_date:
+        filters.append("expense_date >= ?")
+        values.append(start_date)
+
+    if end_date:
+        filters.append("expense_date <= ?")
+        values.append(end_date)
 
     if category:
         filters.append("category = ?")

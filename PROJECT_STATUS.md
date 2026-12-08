@@ -25,12 +25,15 @@
   - Summary exactness, warning-state boundaries, and amount-cap boundary checks verified via API tests
   - Expense CRUD lifecycle verified via API tests (create/list/update/delete + 404 missing id + 400 invalid PUT with unchanged row)
   - Test DB isolation verified by unchanged production DB sha256 before/after test run
+- Step 5a complete (API-only verification):
+  - Date-range filtering (`start`/`end`, inclusive, open-ended, validation errors, combined filters) verified via API tests
+  - `python -m pytest -s` -> `30 passed in 2.71s`
 
 ### NOT VERIFIED
 - End-to-end Flask browser CRUD regression in current turn
+- Date-range filtering behavior in UI/browser
 - CSV export functionality
 - Monthly PDF report generation
-- Date-range filtering behavior
 
 ### FAILED
 - None recorded
@@ -52,9 +55,9 @@
 
 ## Next Action Queue (Priority Order)
 1. Run browser-based CRUD regression against Flask UI and check console errors.
-2. Implement and verify CSV export.
-3. Implement and verify monthly PDF report generation.
-4. Implement and verify date-range filtering.
+2. Verify date-range filtering behavior in UI/browser.
+3. Implement and verify CSV export.
+4. Implement and verify monthly PDF report generation.
 
 ## Change Log
 - 2026-12-08: Initial audit captured and status file created.
@@ -62,3 +65,4 @@
 - 2026-12-08: Step 3 verified; pytest setup executed successfully (`python -m pytest` -> `2 passed in 0.10s`).
 - 2026-12-08: Production DB backup and migration table-rebuild flow completed; swap verification confirmed (`PRAGMA user_version=1`, integer paise schema, index recreation, endpoint smoke checks).
 - 2026-12-08: Step 4 cleanup completed: strict integer-paise reads, cap validation, runtime DB-path isolation hardening, and expanded API tests (`python -m pytest -s` -> `18 passed in 1.31s`).
+- 2026-12-08: Step 5a implemented: reusable date-range filter parsing/validation for `/api/expenses` with month conflict checks; API test suite now passes (`python -m pytest -s` -> `30 passed in 2.71s`).
