@@ -15,6 +15,7 @@ import { API_BASE_URL, api } from './api';
 import ComboExpenseChart from './ComboExpenseChart';
 import BehavioralFrequencyPanel from './BehavioralFrequencyPanel';
 import HorizontalTickerMarquee from './HorizontalTickerMarquee';
+import KineticIntroOverlay from './KineticIntroOverlay';
 
 ChartJS.register(
   ArcElement,
@@ -787,6 +788,7 @@ function App() {
 
   return (
     <div id="top">
+      <KineticIntroOverlay />
       {/* FIXED 60FPS SCROLL-REACTIVE LIQUID LIGHT BACKGROUND */}
       <div className="ambient-canvas" aria-hidden="true">
         <div ref={orbVioletRef} className="ambient-layer ambient-orb ambient-orb-violet" />

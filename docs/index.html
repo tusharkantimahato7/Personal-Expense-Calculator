@@ -16,6 +16,59 @@
 </head>
 <body>
   <!-- Spendbook Expense Ledger (served by Flask legacy /stillbook Stillbook route when hosted via app.py) -->
+  <!-- PAGE-OPEN KINETIC INTRO OVERLAY (z-index: 9999, auto-plays 0.0s -> 2.8s & removes itself cleanly) -->
+  <div id="kinetic-intro-overlay" class="kinetic-intro-overlay" role="dialog" aria-modal="true" aria-label="Spendbook intro animation">
+    <div class="kinetic-intro-ambient" aria-hidden="true"></div>
+
+    <button id="skip-intro-btn" class="kinetic-skip-btn" type="button" aria-label="Skip intro animation">
+      SKIP INTRO ✕
+    </button>
+
+    <div class="kinetic-intro-stage">
+      <p class="kinetic-intro-kicker" id="kinetic-intro-kicker">
+        <span class="scan-dot" aria-hidden="true"></span>
+        SPENDBOOK // LAUNCH SEQUENCE
+      </p>
+
+      <h2 class="kinetic-intro-sentence" aria-label="Introducing our Personal Calculator, now known as Spendbook">
+        <span class="intro-line">
+          <span class="intro-frag intro-frag-light" data-fx="-150" data-fy="-88" data-fr="-16" data-flip="1">Introducing</span>
+          <span class="intro-frag intro-frag-light" data-fx="95" data-fy="-112" data-fr="14" data-flip="0">our</span>
+          <span class="intro-frag intro-frag-med" data-fx="-180" data-fy="64" data-fr="-12" data-flip="1">Personal</span>
+          <span class="intro-frag intro-frag-med" data-fx="165" data-fy="86" data-fr="18" data-flip="1">Calculator,</span>
+        </span>
+
+        <span class="intro-line intro-line-brand">
+          <svg id="kinetic-intro-wave" class="intro-svg-wave" viewBox="0 0 124 44" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="introWaveGrad" x1="4" y1="22" x2="120" y2="22" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#9945ff"/>
+                <stop offset="50%" stop-color="#dfcdf5"/>
+                <stop offset="100%" stop-color="#14f195"/>
+              </linearGradient>
+            </defs>
+            <path d="M6 26C22 6 38 6 56 22C74 38 92 38 118 14" stroke="url(#introWaveGrad)" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M12 34C28 16 44 16 62 29C80 41 96 38 118 22" stroke="#14f195" stroke-opacity="0.4" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="6" cy="26" r="3.6" fill="#9945ff"/>
+            <circle cx="118" cy="14" r="4" fill="#14f195"/>
+          </svg>
+
+          <span class="intro-frag intro-frag-light" data-fx="-125" data-fy="-96" data-fr="15" data-flip="1">now</span>
+          <span class="intro-frag intro-frag-light" data-fx="135" data-fy="-72" data-fr="-14" data-flip="0">known</span>
+          <span class="intro-frag intro-frag-light" data-fx="-90" data-fy="104" data-fr="19" data-flip="1">as</span>
+
+          <span id="kinetic-brand-word" class="intro-brand-word">
+            <span class="intro-frag intro-frag-char" data-fx="220" data-fy="-78" data-fr="22" data-flip="1">S</span><span class="intro-frag intro-frag-char" data-fx="165" data-fy="92" data-fr="-18" data-flip="1">p</span><span class="intro-frag intro-frag-char" data-fx="110" data-fy="-104" data-fr="16" data-flip="1">e</span><span class="intro-frag intro-frag-char" data-fx="55" data-fy="84" data-fr="-20" data-flip="1">n</span><span class="intro-frag intro-frag-char" data-fx="0" data-fy="-92" data-fr="12" data-flip="1">d</span><span class="intro-frag intro-frag-char" data-fx="-55" data-fy="96" data-fr="-16" data-flip="1">b</span><span class="intro-frag intro-frag-char" data-fx="-110" data-fy="-86" data-fr="20" data-flip="1">o</span><span class="intro-frag intro-frag-char" data-fx="-165" data-fy="78" data-fr="-22" data-flip="1">o</span><span class="intro-frag intro-frag-char" data-fx="-220" data-fy="-98" data-fr="18" data-flip="1">k</span>
+          </span>
+        </span>
+      </h2>
+
+      <div class="kinetic-intro-bar-track" aria-hidden="true">
+        <div id="kinetic-intro-bar" class="kinetic-intro-bar-fill"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- FIXED 60FPS SCROLL-REACTIVE LIQUID LIGHT BACKGROUND (z-index: 0, pointer-events: none) -->
   <div class="ambient-canvas" id="ambient-canvas" aria-hidden="true">
     <div class="ambient-layer ambient-orb ambient-orb-violet" data-parallax="violet"></div>

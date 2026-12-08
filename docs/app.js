@@ -2760,6 +2760,208 @@
   });
 
   /* ========================================================================
+     PAGE-OPEN KINETIC INTRO OVERLAY (FRAGMENTED -> JOINED -> DISSOLVE)
+     ======================================================================== */
+
+  function initKineticIntroOverlay() {
+    const overlay = $('#kinetic-intro-overlay');
+    if (!overlay) return;
+
+    const skipBtn = $('#skip-intro-btn');
+    const stage = overlay.querySelector ? overlay.querySelector('.kinetic-intro-stage') : $('.kinetic-intro-stage');
+    const kicker = $('#kinetic-intro-kicker');
+    const wave = $('#kinetic-intro-wave');
+    const brandWord = $('#kinetic-brand-word');
+    const bar = $('#kinetic-intro-bar');
+    const frags = $$('#kinetic-intro-overlay .intro-frag');
+
+    let dismissed = false;
+    let activeTimeline = null;
+    let safetyTimer = null;
+
+    function dismissOverlay() {
+      if (dismissed) return;
+      dismissed = true;
+      clearTimeout(safetyTimer);
+      if (activeTimeline && typeof activeTimeline.kill === 'function') {
+        activeTimeline.kill();
+        activeTimeline = null;
+      }
+      document.removeEventListener('keydown', onIntroKeydown);
+      document.body?.classList?.remove('intro-active');
+      overlay.style.pointerEvents = 'none';
+      overlay.style.display = 'none';
+      overlay.hidden = true;
+      overlay.classList.add('is-dismissed');
+    }
+
+    function skipIntro() {
+      if (dismissed) return;
+      if (activeTimeline && typeof activeTimeline.kill === 'function') {
+        activeTimeline.kill();
+        activeTimeline = null;
+      }
+      const gsapLib = window.gsap;
+      if (gsapLib) {
+        overlay.style.pointerEvents = 'none';
+        gsapLib.to(overlay, {
+          opacity: 0,
+          yPercent: -4,
+          duration: 0.28,
+          ease: 'power2.out',
+          force3D: true,
+          onComplete: dismissOverlay,
+        });
+      } else {
+        dismissOverlay();
+      }
+    }
+
+    function onIntroKeydown(event) {
+      if (event.key === 'Escape') {
+        skipIntro();
+      }
+    }
+
+    if (reducedMotionQuery.matches) {
+      dismissOverlay();
+      return;
+    }
+
+    document.body?.classList?.add('intro-active');
+    if (skipBtn) {
+      skipBtn.addEventListener('click', skipIntro);
+    }
+    document.addEventListener('keydown', onIntroKeydown);
+
+    // Hard fail-safe watchdog guarantees overlay can never trap clicks
+    safetyTimer = setTimeout(dismissOverlay, 3800);
+
+    const gsapLib = window.gsap;
+    if (!gsapLib || typeof gsapLib.timeline !== 'function') {
+      overlay.classList.add('is-css-intro');
+      if (brandWord) brandWord.classList.add('is-joined');
+      if (bar) setGpuTransform(bar, 'scaleX(1)');
+      setTimeout(() => {
+        if (!dismissed) overlay.classList.add('is-leaving');
+      }, 1900);
+      setTimeout(dismissOverlay, 2500);
+      return;
+    }
+
+    const isCompact = (window.innerWidth || 1280) < 768;
+    const spread = Math.max(0.42, Math.min(1, (window.innerWidth || 1280) / 1100));
+    const startBlur = isCompact ? 'blur(5px)' : 'blur(8px)';
+
+    // Step 1 (0.0s): Scattered, rotated, blurred & reversed fragments
+    frags.forEach((frag) => {
+      const fx = Number(frag.dataset?.fx || 0) * spread;
+      const fy = Number(frag.dataset?.fy || 0) * spread;
+      const fr = Number(frag.dataset?.fr || 0);
+      const flip = frag.dataset?.flip === '1';
+      gsapLib.set(frag, {
+        x: fx,
+        y: fy,
+        rotation: fr,
+        scaleX: flip ? -1 : 1,
+        opacity: 0.2,
+        filter: startBlur,
+        force3D: true,
+      });
+    });
+
+    if (wave) {
+      gsapLib.set(wave, { opacity: 0.15, scaleX: -0.65, y: 22, force3D: true });
+    }
+    if (kicker) {
+      gsapLib.set(kicker, { opacity: 0, y: -8, force3D: true });
+    }
+    if (bar) {
+      gsapLib.set(bar, { scaleX: 0, force3D: true });
+    }
+
+    const tl = gsapLib.timeline({
+      onComplete: dismissOverlay,
+    });
+    activeTimeline = tl;
+
+    if (bar) {
+      tl.to(bar, { scaleX: 1, duration: 2.2, ease: 'power1.inOut', force3D: true }, 0);
+    }
+    if (kicker) {
+      tl.to(kicker, { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out', force3D: true }, 0.12);
+    }
+
+    // Step 2 (0.3s -> 1.6s): Magnetic snap, un-reverse, un-blur & full joint
+    if (frags.length) {
+      tl.to(
+        frags,
+        {
+          x: 0,
+          y: 0,
+          rotation: 0,
+          scaleX: 1,
+          opacity: 1,
+          filter: 'blur(0px)',
+          duration: 1.08,
+          stagger: { amount: 0.22, from: 'edges' },
+          ease: 'expo.out',
+          force3D: true,
+        },
+        0.3,
+      );
+    }
+
+    if (wave) {
+      tl.to(
+        wave,
+        {
+          opacity: 1,
+          scaleX: 1,
+          y: 0,
+          duration: 0.85,
+          ease: 'expo.out',
+          force3D: true,
+        },
+        0.55,
+      );
+    }
+
+    if (brandWord) {
+      tl.call(() => {
+        brandWord.classList.add('is-joined');
+      }, null, 1.45);
+    }
+
+    // Step 3 (2.2s -> 2.8s): Hold beat then smooth curtain dissolve to reveal Spendbook
+    if (stage) {
+      tl.to(
+        stage,
+        {
+          y: -18,
+          opacity: 0,
+          duration: 0.42,
+          ease: 'power2.in',
+          force3D: true,
+        },
+        2.2,
+      );
+    }
+
+    tl.to(
+      overlay,
+      {
+        opacity: 0,
+        yPercent: -6,
+        duration: 0.6,
+        ease: 'power3.inOut',
+        force3D: true,
+      },
+      2.2,
+    );
+  }
+
+  /* ========================================================================
      AUTO-PLAYING GSAP CONTINUOUS HORIZONTAL TICKER-TAPE FLOW (ON PAGE LOAD)
      ======================================================================== */
 
@@ -2835,6 +3037,7 @@
     }
   }
 
+  initKineticIntroOverlay();
   initScrollMotion();
   initHorizontalMarquee();
   initRevealObserver();
