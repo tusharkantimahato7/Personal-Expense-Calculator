@@ -18,7 +18,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000000'/%3E%3Cpath d='M16 42L26 32H48L38 42H16Z' fill='%2314f195'/%3E%3Cpath d='M16 22L26 32H48L38 22H16Z' fill='%239945ff' fill-opacity='0.9'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,600;0,6..96,700;1,6..96,500&family=Cinzel+Decorative:wght@700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,600;0,6..96,700;1,6..96,500&family=Cinzel+Decorative:wght@700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Plus+Jakarta+Sans:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
   <script src="./app.js" defer></script>
@@ -400,9 +400,9 @@
             <span id="hero-mode-label">SPENDBOOK // PERSONAL EXPENSE CALCULATOR</span>
           </div>
 
-          <h1 id="hero-title" class="display-title">
-            <span class="w-med hero-enter hero-line" style="--i:1">Precision control</span>
-            <span class="w-light hero-enter hero-line" style="--i:2">over every rupee you spend.</span>
+          <h1 id="hero-title" class="display-title hero-scramble-title hero-enter" style="--i:1" aria-label="Precision control over every rupee you spend." title="Hover or tap to replay decode">
+            <span class="hero-scramble-ghost" aria-hidden="true"><span class="hero-jakarta">Precision control over</span> <span class="hero-serif-accent">every rupee</span> <span class="hero-jakarta">you spend.</span></span>
+            <span id="hero-scramble-live" class="hero-scramble-live" aria-hidden="true"><span class="hero-jakarta" data-scramble-seg="0">Precision control over</span> <span class="hero-serif-accent" data-scramble-seg="1">every rupee</span> <span class="hero-jakarta" data-scramble-seg="2">you spend.</span></span>
           </h1>
 
           <p class="hero-support hero-enter" style="--i:4">

@@ -17,6 +17,7 @@ import BehavioralFrequencyPanel from './BehavioralFrequencyPanel';
 import HorizontalTickerMarquee from './HorizontalTickerMarquee';
 import KineticIntroOverlay from './KineticIntroOverlay';
 import ThemeToggleSwitch from './ThemeToggleSwitch';
+import HeroScrambleTitle from './HeroScrambleTitle';
 
 ChartJS.register(
   ArcElement,
@@ -1037,10 +1038,7 @@ function App() {
                 <span>SPENDBOOK // CONNECTED API LEDGER</span>
               </div>
 
-              <h1 className="display-title">
-                <span className="w-med hero-enter" style={{ '--i': 1 }}>Precision control</span>{' '}
-                <span className="w-light hero-enter" style={{ '--i': 2 }}>over every rupee you spend.</span>
-              </h1>
+              <HeroScrambleTitle />
 
               <p className="hero-support hero-enter" style={{ '--i': 4 }}>
                 Real-time expense telemetry, ruled ledger streaming, and server-verified budgets synced straight from your API.

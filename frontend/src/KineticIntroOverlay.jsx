@@ -53,6 +53,9 @@ export default function KineticIntroOverlay() {
     }
     document.body.classList.remove('intro-active');
     setDismissed(true);
+    if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('spendbook:intro-done'));
+    }
   }, []);
 
   const handleSkip = useCallback(() => {

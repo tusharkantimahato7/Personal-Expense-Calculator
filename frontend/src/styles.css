@@ -996,9 +996,87 @@ html.motion-ready [data-reveal].is-revealed {
 .display-title {
   margin: 0;
   font-size: 88px;
-  line-height: 1;
+  line-height: 1.04;
   letter-spacing: -0.03em;
   color: var(--color-white);
+  font-family: 'Plus Jakarta Sans', var(--font-sans);
+  font-weight: 500;
+}
+
+.hero-scramble-title {
+  display: grid;
+  position: relative;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hero-scramble-ghost,
+.hero-scramble-live {
+  grid-area: 1 / 1;
+  display: block;
+}
+
+.hero-scramble-ghost {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.hero-scramble-live {
+  overflow: visible;
+}
+
+.hero-jakarta {
+  font-family: 'Plus Jakarta Sans', var(--font-sans);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.hero-serif-accent {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.08em;
+  letter-spacing: -0.01em;
+  background: linear-gradient(96deg, #14f195 0%, #9945ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  padding-right: 0.06em;
+  display: inline;
+}
+
+html[data-theme="light"] .hero-serif-accent {
+  background: linear-gradient(96deg, #0bb874 0%, #7c2ae8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.scramble-char {
+  display: inline;
+}
+
+.scramble-char.is-scrambling {
+  font-family: 'JetBrains Mono', var(--font-mono);
+  font-style: normal;
+  font-weight: 400;
+  font-size: 0.84em;
+  letter-spacing: -0.01em;
+  opacity: 0.84;
+}
+
+.hero-serif-accent .scramble-char.is-scrambling {
+  -webkit-text-fill-color: #14f195;
+  color: #14f195;
+}
+
+html[data-theme="light"] .hero-serif-accent .scramble-char.is-scrambling {
+  -webkit-text-fill-color: #0bb874;
+  color: #0bb874;
 }
 
 .w-med {

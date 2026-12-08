@@ -2834,6 +2834,9 @@
       overlay.style.display = 'none';
       overlay.hidden = true;
       overlay.classList.add('is-dismissed');
+      if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('spendbook:intro-done'));
+      }
     }
 
     function skipIntro() {
@@ -3171,6 +3174,155 @@
   /* === THEME TOGGLE BUTTON END === */
 
   /* ========================================================================
+     HERO HEADLINE 60FPS TEXT SCRAMBLE DECODE ANIMATION (1.2s)
+     ======================================================================== */
+
+  function initHeroScrambleHeadline() {
+    const titleEl = $('#hero-title');
+    const liveEl = $('#hero-scramble-live');
+    if (!titleEl || !liveEl || typeof liveEl.appendChild !== 'function' || typeof liveEl.replaceChildren !== 'function') return;
+
+    const GLYPHS = '₹0123456789#+*%';
+    const DURATION_MS = 1200;
+    const SEGMENTS = [
+      { text: 'Precision control over', cls: 'hero-jakarta' },
+      { text: 'every rupee', cls: 'hero-serif-accent' },
+      { text: 'you spend.', cls: 'hero-jakarta' },
+    ];
+
+    const segEntries = [];
+    const charNodes = [];
+    liveEl.replaceChildren();
+
+    SEGMENTS.forEach((seg, segIdx) => {
+      if (segIdx > 0) {
+        liveEl.appendChild(document.createTextNode(' '));
+      }
+      const segSpan = document.createElement('span');
+      segSpan.className = seg.cls;
+      segSpan.dataset.scrambleSeg = String(segIdx);
+      segSpan.textContent = seg.text;
+
+      const nodes = [];
+      for (let i = 0; i < seg.text.length; i += 1) {
+        const ch = seg.text[i];
+        if (ch === ' ') {
+          nodes.push(document.createTextNode(' '));
+        } else {
+          const chSpan = document.createElement('span');
+          chSpan.className = 'scramble-char';
+          chSpan.textContent = ch;
+          nodes.push(chSpan);
+          charNodes.push({ el: chSpan, target: ch });
+        }
+      }
+      segEntries.push({ segSpan, text: seg.text, nodes });
+      liveEl.appendChild(segSpan);
+    });
+
+    let rafId = null;
+    let lastTriggerTs = 0;
+    let mountedCharSpans = false;
+
+    function mountCharSpans() {
+      if (mountedCharSpans) return;
+      mountedCharSpans = true;
+      segEntries.forEach(({ segSpan, nodes }) => {
+        segSpan.replaceChildren(...nodes);
+      });
+    }
+
+    function lockFinalText() {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      for (let i = 0; i < charNodes.length; i += 1) {
+        const item = charNodes[i];
+        item.el.textContent = item.target;
+        item.el.classList.remove('is-scrambling');
+      }
+      mountedCharSpans = false;
+      segEntries.forEach(({ segSpan, text }) => {
+        segSpan.textContent = text;
+      });
+    }
+
+    function runScramble() {
+      if (reducedMotionQuery.matches || typeof window.requestAnimationFrame !== 'function') {
+        lockFinalText();
+        return;
+      }
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      mountCharSpans();
+
+      const nowFn = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+      const startTs = nowFn();
+      const total = charNodes.length;
+      let frameCount = 0;
+
+      function step() {
+        const elapsed = nowFn() - startTs;
+        const progress = clamp(elapsed / DURATION_MS, 0, 1);
+        const lockedCount = Math.floor(progress * total);
+        frameCount += 1;
+
+        for (let i = 0; i < total; i += 1) {
+          const item = charNodes[i];
+          if (i < lockedCount || progress >= 1) {
+            if (item.el.textContent !== item.target) {
+              item.el.textContent = item.target;
+            }
+            item.el.classList.remove('is-scrambling');
+          } else {
+            item.el.classList.add('is-scrambling');
+            if (frameCount % 2 === 1 || item.el.textContent === item.target) {
+              const glyphIdx = (i * 7 + frameCount * 3 + Math.floor(Math.random() * GLYPHS.length)) % GLYPHS.length;
+              item.el.textContent = GLYPHS[glyphIdx];
+            }
+          }
+        }
+
+        if (progress < 1) {
+          rafId = window.requestAnimationFrame(step);
+        } else {
+          rafId = null;
+          lockFinalText();
+        }
+      }
+
+      rafId = window.requestAnimationFrame(step);
+    }
+
+    const triggerFromInteraction = (isPointerHover) => {
+      const now = Date.now();
+      if (now - lastTriggerTs < 260) return;
+      if (isPointerHover && typeof window.matchMedia === 'function' && !window.matchMedia('(hover: hover)').matches) {
+        return;
+      }
+      lastTriggerTs = now;
+      runScramble();
+    };
+
+    titleEl.addEventListener('pointerenter', () => triggerFromInteraction(true), { passive: true });
+    titleEl.addEventListener('click', () => triggerFromInteraction(false), { passive: true });
+
+    // Trigger when hero appears: immediately after kinetic intro dismisses, or on initial view if no intro active
+    const introOverlay = $('#kinetic-intro-overlay');
+    const introActive = introOverlay && !introOverlay.hidden && !introOverlay.classList.contains('is-dismissed');
+    if (introActive) {
+      window.addEventListener('spendbook:intro-done', () => {
+        setTimeout(runScramble, 60);
+      }, { once: true });
+    } else {
+      setTimeout(runScramble, 120);
+    }
+  }
+
+  /* ========================================================================
      BOOTSTRAP
      ======================================================================== */
 
@@ -3187,6 +3339,7 @@
 
   initThemeToggle();
   initKineticIntroOverlay();
+  initHeroScrambleHeadline();
   initScrollMotion();
   initHorizontalMarquee();
   initRevealObserver();
