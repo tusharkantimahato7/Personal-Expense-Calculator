@@ -220,6 +220,14 @@ def get_db_connection() -> sqlite3.Connection:
 
 def init_db() -> None:
     with get_db_connection() as connection:
+        table_count = connection.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('expenses', 'budgets')"
+        ).fetchone()[0]
+        user_version = connection.execute("PRAGMA user_version").fetchone()[0]
+
+        if table_count > 0 and user_version < 1:
+            raise RuntimeError("Legacy database schema detected: run the migration first")
+
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS expenses (
@@ -249,6 +257,9 @@ def init_db() -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category)"
         )
+
+        if user_version < 1:
+            connection.execute("PRAGMA user_version = 1")
 
 
 def sanitize_month(raw_month: str | None) -> str:
@@ -476,4 +487,5 @@ app = create_app()
 
 if __name__ == "__main__":
     app.run(debug=True)
+
 

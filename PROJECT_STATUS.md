@@ -15,8 +15,8 @@
   - `GET /api/summary?month=2026-12` -> 200, returns full summary keys
 - Step 3 test scaffolding verification:
   - `python -m pytest` -> `2 passed in 0.10s`
-- Step 4 money precision and validation verification:
-  - `python -m pytest -s` -> `11 passed in 0.34s`
+- Step 4 money precision/validation code verification (temp DB only):
+  - `python -m pytest -s` -> `11 passed in 0.37s`
 - Test isolation proof (production DB unchanged during pytest):
   - `prod_db_before_expense_count=3`
   - `prod_db_after_expense_count=3`
@@ -43,10 +43,9 @@
 - None recorded
 
 ## Gaps / Risks
-1. Monetary precision in Flask app currently uses `float` + rounding; project requirement prefers Decimal or integer paise.
-2. `PROJECT_STATUS.md` was previously missing (now created).
-3. Python dependency/testing metadata files are missing (`requirements.txt`/`pyproject.toml`, `tests/`).
-4. Dual-stack repo can cause scope confusion without explicit canonical-stack decision.
+1. Production DB migration from legacy REAL money values to INTEGER paise is pending explicit approval and execution.
+2. Step 4 is code-verified on isolated temp DB only; production data/schema not yet migrated.
+3. End-to-end UI regression against migrated production DB is pending.
 
 ## Step 2: Scope Lock (Architecture Decision)
 

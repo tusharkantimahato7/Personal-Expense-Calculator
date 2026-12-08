@@ -1,0 +1,6 @@
+__pycache__/
+.tmp_*.diff
+.anima/
+node_modules/
+instance/expenses.db
+instance/expenses.migrated.db

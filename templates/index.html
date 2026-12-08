@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Personal Expense Calculator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script defer src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+  </head>
+  <body>
+    <div class="app-shell" id="appShell">
+      <aside class="sidebar" id="sidebar">
+        <button type="button" class="sidebar-close" id="sidebarClose" aria-label="Close sidebar">
+          ✕
+        </button>
+        <div class="brand-block">
+          <div class="brand-mark">₹</div>
+          <div>
+            <p class="brand-kicker">Personal Finance</p>
+            <h1 class="brand-title">Expense Dashboard</h1>
+          </div>
+        </div>
+
+        <nav class="sidebar-nav">
+          <a href="#overview" class="nav-link active">Overview</a>
+          <a href="#add-expense" class="nav-link">Add Expense</a>
+          <a href="#expense-list" class="nav-link">View & Filter</a>
+          <a href="#analytics" class="nav-link">Analytics</a>
+        </nav>
+      </aside>
+
+      <div class="main-panel">
+        <header class="topbar">
+          <button type="button" class="menu-toggle" id="menuToggle" aria-label="Toggle sidebar">
+            ☰
+          </button>
+          <div class="topbar-controls">
+            <label for="activeMonth">Active Month</label>
+            <input id="activeMonth" type="month" />
+            <button type="button" id="refreshDashboard" class="btn btn-secondary">Refresh</button>
+          </div>
+        </header>
+
+        <main class="content-layout">
+          <section id="overview" class="section-panel">
+            <div class="section-header">
+              <h2>Monthly Summary</h2>
+              <p>All values are calculated by the Flask backend.</p>
+            </div>
+
+            <div class="cards-grid">
+              <article class="metric-card">
+                <h3>Monthly Budget</h3>
+                <p class="metric-value" id="summaryBudget">₹0.00</p>
+              </article>
+              <article class="metric-card">
+                <h3>Total Expenditure</h3>
+                <p class="metric-value" id="summarySpent">₹0.00</p>
+              </article>
+              <article class="metric-card">
+                <h3>Remaining Balance</h3>
+                <p class="metric-value" id="summaryRemaining">₹0.00</p>
+              </article>
+              <article class="metric-card">
+                <h3>Budget Utilization</h3>
+                <p class="metric-value" id="summaryUtilization">0%</p>
+              </article>
+              <article class="metric-card">
+                <h3>Highest Expense</h3>
+                <p class="metric-value" id="summaryHighest">₹0.00</p>
+              </article>
+              <article class="metric-card">
+                <h3>Average Expense</h3>
+                <p class="metric-value" id="summaryAverage">₹0.00</p>
+              </article>
+            </div>
+
+            <div class="progress-card">
+              <div class="progress-head">
+                <h3>Budget Progress</h3>
+                <span id="warningBadge" class="state-badge state-healthy">Healthy</span>
+              </div>
+              <div class="progress-track">
+                <div id="budgetProgress" class="progress-fill" style="width: 0%"></div>
+              </div>
+              <p class="progress-meta" id="progressMeta">No budget utilization yet.</p>
+            </div>
+          </section>
+
+          <section id="add-expense" class="section-panel split-grid">
+            <div>
+              <div class="section-header">
+                <h2>Monthly Budget</h2>
+                <p>Set or update the budget for the selected month.</p>
+              </div>
+              <form id="budgetForm" class="form-card">
+                <label for="budgetAmount">Budget Amount</label>
+                <input id="budgetAmount" name="amount" type="number" min="0" step="0.01" required />
+                <button type="submit" class="btn btn-primary">Save Budget</button>
+              </form>
+            </div>
+
+            <div>
+              <div class="section-header">
+                <h2>Add / Edit Expense</h2>
+                <p>Add new expenses or update selected entries.</p>
+              </div>
+              <form id="expenseForm" class="form-card">
+                <input id="expenseId" type="hidden" />
+                <label for="expenseTitle">Title</label>
+                <input id="expenseTitle" type="text" required />
+
+                <label for="expenseCategory">Category</label>
+                <input id="expenseCategory" type="text" placeholder="Food, Rent, Travel" required />
+
+                <label for="expenseAmount">Amount</label>
+                <input id="expenseAmount" type="number" min="0.01" step="0.01" required />
+
+                <label for="expenseDate">Date</label>
+                <input id="expenseDate" type="date" required />
+
+                <label for="expenseNotes">Notes</label>
+                <textarea id="expenseNotes" rows="3" placeholder="Optional"></textarea>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="expenseSubmitBtn">Save Expense</button>
+                  <button type="button" class="btn btn-secondary" id="expenseResetBtn">Reset</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <section id="expense-list" class="section-panel">
+            <div class="section-header">
+              <h2>View & Filter Expenses</h2>
+              <p>Filter by category and search by title or notes.</p>
+            </div>
+
+            <div class="filters-row">
+              <input id="filterCategory" type="text" placeholder="Filter category" />
+              <input id="filterQuery" type="search" placeholder="Search title or notes" />
+              <button type="button" id="applyFilters" class="btn btn-secondary">Apply Filters</button>
+              <button type="button" id="clearFilters" class="btn btn-secondary">Clear</button>
+            </div>
+
+            <div class="table-card">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Title</th>
+                    <th>Category</th>
+                    <th>Amount</th>
+                    <th>Notes</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="expenseTableBody">
+                  <tr>
+                    <td colspan="6" class="muted-cell">No expenses found.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section id="analytics" class="section-panel">
+            <div class="section-header">
+              <h2>Analytics</h2>
+              <p>Category-wise distribution and monthly history from backend-calculated data.</p>
+            </div>
+
+            <div class="charts-grid">
+              <article class="chart-card">
+                <h3>Category-wise Expense Chart</h3>
+                <canvas id="categoryChart"></canvas>
+              </article>
+
+              <article class="chart-card">
+                <h3>Monthly Expense History</h3>
+                <canvas id="historyChart"></canvas>
+              </article>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
