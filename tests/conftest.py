@@ -1,8 +1,16 @@
 from __future__ import annotations
 
+import os
+import tempfile
 from pathlib import Path
 
 import pytest
+
+_BOOTSTRAP_DIR = Path(tempfile.mkdtemp(prefix='expense-tests-bootstrap-'))
+_BOOTSTRAP_INSTANCE = _BOOTSTRAP_DIR / 'instance'
+_BOOTSTRAP_INSTANCE.mkdir(parents=True, exist_ok=True)
+os.environ.setdefault('EXPENSE_INSTANCE_DIR', str(_BOOTSTRAP_INSTANCE))
+os.environ.setdefault('EXPENSES_DB_PATH', str(_BOOTSTRAP_INSTANCE / 'expenses.db'))
 
 import app as app_module
 

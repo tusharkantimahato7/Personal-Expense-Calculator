@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-import sqlite3
 import inspect
+import sqlite3
 from pathlib import Path
 
 from flask.testing import FlaskClient
 
 import app as app_module
-from app import DATABASE_PATH as PROD_DATABASE_PATH
+
+PROD_DATABASE_PATH = app_module.DEFAULT_DATABASE_PATH
 
 
 def _prod_count() -> int:

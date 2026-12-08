@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sqlite3
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -10,8 +11,10 @@ from flask import Flask, jsonify, render_template, request
 
 
 BASE_DIR = Path(__file__).resolve().parent
-INSTANCE_DIR = BASE_DIR / "instance"
-DATABASE_PATH = INSTANCE_DIR / "expenses.db"
+DEFAULT_INSTANCE_DIR = BASE_DIR / "instance"
+DEFAULT_DATABASE_PATH = DEFAULT_INSTANCE_DIR / "expenses.db"
+INSTANCE_DIR = Path(os.environ.get("EXPENSE_INSTANCE_DIR", str(DEFAULT_INSTANCE_DIR)))
+DATABASE_PATH = Path(os.environ.get("EXPENSES_DB_PATH", str(INSTANCE_DIR / "expenses.db")))
 PAISE_MULTIPLIER = Decimal("100")
 MONEY_QUANTUM = Decimal("0.01")
 
@@ -487,5 +490,6 @@ app = create_app()
 
 if __name__ == "__main__":
     app.run(debug=True)
+
 
 
