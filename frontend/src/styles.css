@@ -211,7 +211,7 @@ body.intro-active {
   font-optical-sizing: auto;
   font-variant-ligatures: common-ligatures discretionary-ligatures;
   font-feature-settings: "liga" 1, "dlig" 1;
-  color: var(--color-white);
+  color: #ffffff;
 }
 
 .intro-line {
@@ -239,7 +239,7 @@ body.intro-active {
 
 .intro-frag-med {
   font-weight: 700;
-  color: var(--color-white);
+  color: #ffffff;
   letter-spacing: -0.025em;
 }
 
@@ -259,7 +259,7 @@ body.intro-active {
   align-items: baseline;
   font-weight: 700;
   letter-spacing: 0.01em;
-  color: var(--color-white);
+  color: #ffffff;
   padding: 0 0.05em;
 }
 
@@ -287,7 +287,7 @@ body.intro-active {
 .intro-frag-char {
   display: inline-block;
   font-weight: 700;
-  color: var(--color-white);
+  color: #ffffff;
 }
 
 .intro-brand-word.is-joined .intro-frag-char {
@@ -583,9 +583,126 @@ html.motion-ready [data-reveal].is-revealed {
 .nav-controls {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
+  flex-shrink: 0;
 }
+
+/* === THEME TOGGLE BUTTON START === */
+/*
+  From Uiverse.io by andrew-demchenk0 - https://uiverse.io/andrew-demchenk0/honest-stingray-90
+  MIT License, Copyright (c) andrew-demchenk0 (A)
+*/
+.theme-switch-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.theme-switch {
+  font-size: 17px;
+  position: relative;
+  display: inline-block;
+  width: 64px;
+  height: 34px;
+  flex-shrink: 0;
+}
+
+.theme-switch .theme-switch-input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.theme-switch-slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #73C0FC;
+  transition: .4s;
+  border-radius: 30px;
+}
+
+.theme-switch-slider:before {
+  position: absolute;
+  content: "";
+  height: 30px;
+  width: 30px;
+  border-radius: 20px;
+  left: 2px;
+  bottom: 2px;
+  z-index: 2;
+  background-color: #e8e8e8;
+  transition: .4s;
+}
+
+.theme-switch-sun svg {
+  position: absolute;
+  top: 6px;
+  left: 36px;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  animation: themeSwitchRotate 15s linear infinite;
+}
+
+.theme-switch-moon svg {
+  fill: #73C0FC;
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  animation: themeSwitchTilt 5s linear infinite;
+}
+
+@keyframes themeSwitchRotate {
+  0% {
+    transform: rotate(0);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes themeSwitchTilt {
+  0% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-10deg);
+  }
+  75% {
+    transform: rotate(10deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.theme-switch-input:checked + .theme-switch-slider {
+  background-color: #183153;
+}
+
+.theme-switch-input:focus + .theme-switch-slider {
+  box-shadow: 0 0 1px #183153;
+}
+
+.theme-switch-input:focus-visible + .theme-switch-slider {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 2px;
+}
+
+.theme-switch-input:checked + .theme-switch-slider:before {
+  transform: translateX(30px);
+}
+/* === THEME TOGGLE BUTTON END === */
 
 .nav-month {
   display: inline-flex;
@@ -3544,8 +3661,24 @@ html.motion-ready [data-reveal].is-revealed {
   }
 
   .nav-month input[type="month"] {
-    max-width: 126px;
+    max-width: 104px;
     font-size: 11px;
+  }
+
+  .nav-controls {
+    gap: 8px;
+  }
+
+  .theme-switch-wrap {
+    width: 54px;
+    height: 29px;
+  }
+
+  .theme-switch {
+    -webkit-transform: scale(0.84);
+    transform: scale(0.84);
+    -webkit-transform-origin: center center;
+    transform-origin: center center;
   }
 
   .row-title {
@@ -3736,4 +3869,291 @@ html.motion-ready [data-reveal].is-revealed {
     -webkit-animation: none !important;
     animation: none !important;
   }
+
+  .theme-switch-sun svg,
+  .theme-switch-moon svg {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   EDITORIAL WHITE MODE (html[data-theme="light"])
+   ========================================================================== */
+
+html,
+body,
+.navbar,
+.proof-enclosure,
+.terminal-panel,
+.combo-telemetry-panel,
+.frequency-panel,
+.analytics-grid,
+.team-card,
+.team-card-surface,
+.ticker-marquee-section {
+  transition: background-color 0.28s ease, color 0.22s ease, border-color 0.24s ease;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --color-canvas: #f6f7f9;
+  --color-panel: #ffffff;
+  --color-panel-elevated: #f1f2f6;
+  --color-mint: #0bb874;
+  --color-scan-mint: #089e62;
+  --color-purple: #7c2ae8;
+  --color-purple-hover: #6720cc;
+  --color-lavender: #5b25b8;
+  --color-white: #0d0c11;
+  --color-white-edge: rgba(13, 12, 17, 0.12);
+  --color-rule: rgba(13, 12, 17, 0.12);
+  --color-control-edge: rgba(13, 12, 17, 0.22);
+  --color-row-hover: rgba(124, 42, 232, 0.05);
+  --color-label-text: #5f5c6e;
+  --color-navigation-text: #464354;
+  --color-muted: #4b4859;
+  --color-footer-text: rgba(13, 12, 17, 0.72);
+}
+
+html[data-theme="light"] .ambient-canvas {
+  background: #f6f7f9;
+}
+
+html[data-theme="light"] .ambient-orb-violet {
+  opacity: 0.26;
+}
+
+html[data-theme="light"] .ambient-orb-mint {
+  opacity: 0.24;
+}
+
+html[data-theme="light"] .ambient-orb-lavender,
+html[data-theme="light"] .ambient-ribbon,
+html[data-theme="light"] .ambient-scanlines,
+html[data-theme="light"] .ambient-vignette {
+  opacity: 0.16;
+}
+
+html[data-theme="light"] .navbar {
+  background: rgba(255, 255, 255, 0.88);
+  border-bottom-color: rgba(13, 12, 17, 0.12);
+}
+
+html[data-theme="light"] .mobile-drawer {
+  background: rgba(255, 255, 255, 0.97);
+}
+
+html[data-theme="light"] .brand svg path[fill="#ffffff"] {
+  fill: #0d0c11;
+}
+
+html[data-theme="light"] .nav-link:hover {
+  background: rgba(13, 12, 17, 0.06);
+  color: #0d0c11;
+}
+
+html[data-theme="light"] .nav-month,
+html[data-theme="light"] .mono-pill,
+html[data-theme="light"] .sync-pill,
+html[data-theme="light"] .terminal-search,
+html[data-theme="light"] .quick-cat-chip,
+html[data-theme="light"] .btn-ghost-mono,
+html[data-theme="light"] .btn-secondary,
+html[data-theme="light"] .btn-secondary-sm,
+html[data-theme="light"] .mobile-menu-btn,
+html[data-theme="light"] .icon-close {
+  background: #ffffff;
+  border-color: rgba(13, 12, 17, 0.14);
+  color: #0d0c11;
+}
+
+html[data-theme="light"] .nav-cta,
+html[data-theme="light"] .btn-primary {
+  background: #0d0c11;
+  color: #ffffff;
+}
+
+html[data-theme="light"] .nav-cta:hover,
+html[data-theme="light"] .btn-primary:hover {
+  background: #7c2ae8;
+  color: #ffffff;
+}
+
+html[data-theme="light"] .btn-circle {
+  background: #ffffff;
+  color: #0d0c11;
+}
+
+html[data-theme="light"] .ticker-marquee-section {
+  background:
+    radial-gradient(56% 120% at 16% 50%, rgba(124, 42, 232, 0.09), transparent 68%),
+    radial-gradient(52% 120% at 84% 50%, rgba(11, 184, 116, 0.08), transparent 68%),
+    rgba(255, 255, 255, 0.92);
+}
+
+html[data-theme="light"] .ticker-light {
+  color: rgba(13, 12, 17, 0.68);
+}
+
+html[data-theme="light"] .ticker-brand {
+  background: linear-gradient(95deg, #0d0c11 10%, #7c2ae8 58%, #0bb874 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+html[data-theme="light"] .ticker-end-chip {
+  background: #f6f7f9;
+  border-color: rgba(13, 12, 17, 0.14);
+  color: #5b25b8;
+}
+
+html[data-theme="light"] .liquid-stage {
+  opacity: 0.34;
+}
+
+html[data-theme="light"] .liquid-mask {
+  background: radial-gradient(58% 66% at 18% 24%, rgba(246, 247, 249, 0.92) 0%, rgba(246, 247, 249, 0.65) 55%, rgba(246, 247, 249, 0) 100%);
+}
+
+html[data-theme="light"] .insight-pill-card {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(13, 12, 17, 0.12);
+  box-shadow: 0 12px 32px rgba(13, 12, 17, 0.06);
+}
+
+html[data-theme="light"] .insight-artwork {
+  background: #f1f2f6;
+}
+
+html[data-theme="light"] .proof-enclosure,
+html[data-theme="light"] .terminal-panel,
+html[data-theme="light"] .editorial-form-panel,
+html[data-theme="light"] .analytics-grid,
+html[data-theme="light"] .tools-stage,
+html[data-theme="light"] .modal-panel {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(13, 12, 17, 0.12);
+  box-shadow: 0 10px 30px rgba(13, 12, 17, 0.05);
+}
+
+html[data-theme="light"] .analytics-panel + .analytics-panel,
+html[data-theme="light"] .terminal-rail,
+html[data-theme="light"] .runway-strip {
+  background: #f6f7f9;
+}
+
+html[data-theme="light"] .field input {
+  background: #f6f7f9;
+  color: #0d0c11;
+  border-color: rgba(13, 12, 17, 0.14);
+}
+
+html[data-theme="light"] .rail-filter-btn.active {
+  background: rgba(124, 42, 232, 0.12);
+  color: #0d0c11;
+}
+
+html[data-theme="light"] .progress-track {
+  background: rgba(13, 12, 17, 0.09);
+}
+
+html[data-theme="light"] .combo-telemetry-panel,
+html[data-theme="light"] .frequency-panel {
+  background:
+    radial-gradient(60% 68% at 14% 12%, rgba(124, 42, 232, 0.07), transparent 64%),
+    radial-gradient(52% 64% at 88% 88%, rgba(11, 184, 116, 0.07), transparent 62%),
+    #ffffff;
+  border-color: rgba(13, 12, 17, 0.12);
+  box-shadow: 0 10px 30px rgba(13, 12, 17, 0.05);
+}
+
+html[data-theme="light"] .combo-legend-strip,
+html[data-theme="light"] .combo-footer-bar,
+html[data-theme="light"] .combo-mode-group {
+  background: #f6f7f9;
+}
+
+html[data-theme="light"] .combo-mode-btn.active {
+  background: rgba(124, 42, 232, 0.14);
+  color: #0d0c11;
+  box-shadow: inset 0 0 0 1px rgba(124, 42, 232, 0.42);
+}
+
+html[data-theme="light"] .combo-canvas-stage,
+html[data-theme="light"] .frequency-canvas-stage {
+  background: #f6f7f9;
+  border-color: rgba(13, 12, 17, 0.1);
+}
+
+html[data-theme="light"] .combo-empty-overlay {
+  background: rgba(246, 247, 249, 0.86);
+}
+
+html[data-theme="light"] .emotion-status-pill,
+html[data-theme="light"] .emotion-pill {
+  background: #ffffff;
+  border-color: rgba(13, 12, 17, 0.16);
+}
+
+html[data-theme="light"] .emotion-pill.active {
+  background: #f1f2f6;
+}
+
+html[data-theme="light"] .frequency-hz-badge {
+  color: #5f5c6e;
+}
+
+html[data-theme="light"] .action-tile {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(13, 12, 17, 0.12);
+}
+
+html[data-theme="light"] .action-tile:hover {
+  background: #ffffff;
+  border-color: rgba(11, 184, 116, 0.5);
+}
+
+html[data-theme="light"] .team-card {
+  background: linear-gradient(160deg, #ffffff 0%, #f6f7fb 100%);
+  border-color: rgba(13, 12, 17, 0.12);
+  box-shadow: 0 12px 32px rgba(13, 12, 17, 0.06);
+}
+
+html[data-theme="light"] .team-card-creator {
+  background: rgba(124, 42, 232, 0.14);
+  box-shadow: 0 16px 40px rgba(13, 12, 17, 0.09), 0 0 28px rgba(124, 42, 232, 0.14), 0 0 18px rgba(11, 184, 116, 0.12);
+}
+
+html[data-theme="light"] .team-card-surface {
+  background: linear-gradient(160deg, #ffffff 0%, #f7f5fc 65%, #f3fbf7 100%);
+}
+
+html[data-theme="light"] .team-avatar-core {
+  background: #f3effc;
+  color: #0d0c11;
+}
+
+html[data-theme="light"] .creator-badge {
+  color: #0d0c11;
+  background: linear-gradient(90deg, rgba(11, 184, 116, 0.14), rgba(124, 42, 232, 0.14));
+  border-color: rgba(11, 184, 116, 0.45);
+}
+
+html[data-theme="light"] .creator-signature-line {
+  background: linear-gradient(90deg, #0bb874, #7c2ae8, transparent);
+}
+
+html[data-theme="light"] .site-footer {
+  background: #ffffff;
+  border-top-color: rgba(13, 12, 17, 0.12);
+}
+
+html[data-theme="light"] .contour-fade {
+  background: linear-gradient(to bottom, #ffffff 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+html[data-theme="light"] .contour-svg {
+  filter: invert(0.86) hue-rotate(180deg);
+  opacity: 0.52;
 }

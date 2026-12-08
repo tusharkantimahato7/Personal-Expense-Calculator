@@ -88,6 +88,21 @@ function dot(k, x, y, r, col) {
 // CB = bar % heights from expenses, CL = cumulative/trend % heights
 function combo(k, w, h, u, CB, CL, meta = {}) {
   k.clearRect(0, 0, w, h);
+  const light = Boolean(meta.light);
+  const gridCol = light ? 'rgba(13, 12, 17, 0.12)' : 'rgba(236, 228, 253, 0.12)';
+  const axisCol = light ? 'rgba(13, 12, 17, 0.28)' : 'rgba(236, 228, 253, 0.25)';
+  const mintCol = light ? '#0bb874' : '#14f195';
+  const mintGlow = light ? 'rgba(11, 184, 116, 0.22)' : 'rgba(20, 241, 149, 0.2)';
+  const mintHover = light ? 'rgba(11, 184, 116, 0.26)' : 'rgba(20, 241, 149, 0.24)';
+  const barFill = light ? 'rgba(124, 42, 232, 0.62)' : 'rgba(153, 69, 255, 0.55)';
+  const barHover = light ? 'rgba(124, 42, 232, 0.86)' : 'rgba(153, 69, 255, 0.78)';
+  const barStroke = light ? 'rgba(124, 42, 232, 0.75)' : 'rgba(171, 102, 255, 0.52)';
+  const barHoverStroke = light ? '#0d0c11' : 'rgba(223, 205, 245, 0.82)';
+  const dotCore = light ? '#ffffff' : '#0d0c11';
+  const labelMuted = light ? 'rgba(75, 72, 89, 0.86)' : 'rgba(171, 171, 186, 0.78)';
+  const labelActive = light ? '#0d0c11' : '#ffffff';
+  const colHighlight = light ? 'rgba(124, 42, 232, 0.06)' : 'rgba(236, 228, 253, 0.045)';
+
   const isNarrow = w < 520;
   const floor = h - 32;
   const top = 22;
@@ -97,12 +112,12 @@ function combo(k, w, h, u, CB, CL, meta = {}) {
 
   for (let i = 1; i <= 3; i += 1) {
     const y = lerp(floor, top, i / 3.4);
-    seg(k, x0 + 4, y, x1 - 4, y, 'rgba(236, 228, 253, 0.12)', 1.5);
+    seg(k, x0 + 4, y, x1 - 4, y, gridCol, 1.5);
   }
 
-  seg(k, x0, top, x0, floor, 'rgba(236, 228, 253, 0.25)', 2);
-  seg(k, x1, top, x1, floor, '#14f195', 2);
-  seg(k, x0, floor, x1, floor, 'rgba(236, 228, 253, 0.25)', 2);
+  seg(k, x0, top, x0, floor, axisCol, 2);
+  seg(k, x1, top, x1, floor, mintCol, 2);
+  seg(k, x0, floor, x1, floor, axisCol, 2);
 
   const fontSize = isNarrow ? 9 : 10;
   const barCeiling = Number(meta.barCeiling || 0);
@@ -110,20 +125,20 @@ function combo(k, w, h, u, CB, CL, meta = {}) {
 
   for (let i = 0; i <= 4; i += 1) {
     const y = lerp(floor, top, i / 4);
-    seg(k, x0 - 7, y, x0, y, 'rgba(236, 228, 253, 0.25)', 2);
-    seg(k, x1, y, x1 + 7, y, '#14f195', 2);
+    seg(k, x0 - 7, y, x0, y, axisCol, 2);
+    seg(k, x1, y, x1 + 7, y, mintCol, 2);
 
     if (i === 0 || i === 2 || i === 4) {
       const frac = i / 4;
       k.font = `500 ${fontSize}px "IBM Plex Mono", monospace`;
       k.textBaseline = 'middle';
       if (barCeiling > 0) {
-        k.fillStyle = 'rgba(171, 171, 186, 0.72)';
+        k.fillStyle = labelMuted;
         k.textAlign = 'right';
         k.fillText(formatAxisRupee(barCeiling * frac), x0 - 11, y);
       }
       if (cumCeiling > 0) {
-        k.fillStyle = 'rgba(20, 241, 149, 0.82)';
+        k.fillStyle = light ? '#089e62' : 'rgba(20, 241, 149, 0.82)';
         k.textAlign = 'left';
         k.fillText(formatAxisRupee(cumCeiling * frac), x1 + 11, y);
       }
@@ -140,7 +155,7 @@ function combo(k, w, h, u, CB, CL, meta = {}) {
 
   if (activeIndex >= 0 && activeIndex < CB.length) {
     const colX = x0 + slot * activeIndex;
-    k.fillStyle = 'rgba(236, 228, 253, 0.045)';
+    k.fillStyle = colHighlight;
     k.fillRect(colX + 2, top, Math.max(0, slot - 4), floor - top);
   }
 
@@ -152,9 +167,9 @@ function combo(k, w, h, u, CB, CL, meta = {}) {
     const bx = x0 + slot * (i + 0.5) - bw / 2;
     const isHovered = i === activeIndex;
     rr(k, bx, floor - hh, bw, hh, 4);
-    k.fillStyle = isHovered ? 'rgba(153, 69, 255, 0.78)' : 'rgba(153, 69, 255, 0.55)';
+    k.fillStyle = isHovered ? barHover : barFill;
     k.fill();
-    k.strokeStyle = isHovered ? 'rgba(223, 205, 245, 0.82)' : 'rgba(171, 102, 255, 0.52)';
+    k.strokeStyle = isHovered ? barHoverStroke : barStroke;
     k.lineWidth = 1;
     k.stroke();
   });
@@ -179,11 +194,11 @@ function combo(k, w, h, u, CB, CL, meta = {}) {
 
       k.lineJoin = 'round';
       k.lineCap = 'round';
-      k.strokeStyle = 'rgba(20, 241, 149, 0.2)';
+      k.strokeStyle = mintGlow;
       k.lineWidth = 7;
       drawTrendPath();
 
-      k.strokeStyle = '#14f195';
+      k.strokeStyle = mintCol;
       k.lineWidth = 3;
       drawTrendPath();
     }
@@ -194,10 +209,10 @@ function combo(k, w, h, u, CB, CL, meta = {}) {
     if (s > 0) {
       const isHovered = i === activeIndex;
       if (isHovered) {
-        dot(k, x, y, 10.5 * s, 'rgba(20, 241, 149, 0.24)');
+        dot(k, x, y, 10.5 * s, mintHover);
       }
-      dot(k, x, y, (isHovered ? 7.2 : 6) * s, '#14f195');
-      dot(k, x, y, (isHovered ? 3 : 2.5) * s, '#0d0c11');
+      dot(k, x, y, (isHovered ? 7.2 : 6) * s, mintCol);
+      dot(k, x, y, (isHovered ? 3 : 2.5) * s, dotCore);
     }
   });
 
@@ -208,7 +223,7 @@ function combo(k, w, h, u, CB, CL, meta = {}) {
   k.textBaseline = 'top';
   labels.forEach((label, i) => {
     const cx = x0 + slot * (i + 0.5);
-    k.fillStyle = i === activeIndex ? '#ffffff' : 'rgba(171, 171, 186, 0.78)';
+    k.fillStyle = i === activeIndex ? labelActive : labelMuted;
     k.fillText(shortenSlotLabel(label, maxChars), cx, floor + 11);
   });
 }
@@ -326,7 +341,7 @@ function buildComboSeries(items, mode, budget) {
   };
 }
 
-export default function ComboExpenseChart({ expenses, budget, animationTick = 0 }) {
+export default function ComboExpenseChart({ expenses, budget, animationTick = 0, theme = 'dark' }) {
   const [mode, setMode] = useState('recent');
   const [activeIndex, setActiveIndex] = useState(-1);
   const [replayCount, setReplayCount] = useState(0);
@@ -338,6 +353,8 @@ export default function ComboExpenseChart({ expenses, budget, animationTick = 0 
   const uRef = useRef(COMBO_DURATION);
   const enteredViewRef = useRef(false);
   const activeIndexRef = useRef(-1);
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
 
   const series = useMemo(
     () => buildComboSeries(expenses, mode, budget),
@@ -384,6 +401,7 @@ export default function ComboExpenseChart({ expenses, budget, animationTick = 0 
       barCeiling: currentSeries.barCeiling,
       cumCeiling: currentSeries.cumCeiling,
       activeIndex: activeIndexRef.current,
+      light: themeRef.current === 'light',
     });
   }, []);
 
@@ -442,7 +460,7 @@ export default function ComboExpenseChart({ expenses, budget, animationTick = 0 
 
   useEffect(() => {
     paintFrame(uRef.current);
-  }, [activeIndex, paintFrame]);
+  }, [activeIndex, theme, paintFrame]);
 
   useEffect(() => {
     const panel = panelRef.current;

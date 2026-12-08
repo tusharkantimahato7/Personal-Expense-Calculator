@@ -16,6 +16,7 @@ import ComboExpenseChart from './ComboExpenseChart';
 import BehavioralFrequencyPanel from './BehavioralFrequencyPanel';
 import HorizontalTickerMarquee from './HorizontalTickerMarquee';
 import KineticIntroOverlay from './KineticIntroOverlay';
+import ThemeToggleSwitch from './ThemeToggleSwitch';
 
 ChartJS.register(
   ArcElement,
@@ -198,6 +199,29 @@ function App() {
   const [formOpen, setFormOpen] = useState(false);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const [comboTick, setComboTick] = useState(0);
+  /* === THEME TOGGLE BUTTON START === */
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem('spendbook_theme_v1');
+      return saved === 'light' ? 'light' : 'dark';
+    } catch (_error) {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'light' ? '#ffffff' : '#000000');
+    }
+    try {
+      window.localStorage.setItem('spendbook_theme_v1', theme);
+    } catch (_error) {
+      // Ignore storage failures
+    }
+  }, [theme]);
+  /* === THEME TOGGLE BUTTON END === */
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const [pulseMetrics, setPulseMetrics] = useState(false);
@@ -628,6 +652,8 @@ function App() {
     [historyChart],
   );
 
+  const isLight = theme === 'light';
+
   const chartLegendOptions = {
     responsive: true,
     maintainAspectRatio: false,
@@ -635,7 +661,7 @@ function App() {
       legend: {
         position: 'bottom',
         labels: {
-          color: '#ababba',
+          color: isLight ? '#4b4859' : '#ababba',
           font: { family: '"IBM Plex Mono", monospace', size: 11 },
           boxWidth: 10,
           padding: 16,
@@ -648,12 +674,12 @@ function App() {
     ...chartLegendOptions,
     scales: {
       x: {
-        grid: { color: 'rgba(236, 228, 253, 0.08)' },
-        ticks: { color: '#8c8c8c', font: { family: '"IBM Plex Mono", monospace', size: 11 } },
+        grid: { color: isLight ? 'rgba(13, 12, 17, 0.1)' : 'rgba(236, 228, 253, 0.08)' },
+        ticks: { color: isLight ? '#5f5c6e' : '#8c8c8c', font: { family: '"IBM Plex Mono", monospace', size: 11 } },
       },
       y: {
-        grid: { color: 'rgba(236, 228, 253, 0.08)' },
-        ticks: { color: '#8c8c8c', font: { family: '"IBM Plex Mono", monospace', size: 11 } },
+        grid: { color: isLight ? 'rgba(13, 12, 17, 0.1)' : 'rgba(236, 228, 253, 0.08)' },
+        ticks: { color: isLight ? '#5f5c6e' : '#8c8c8c', font: { family: '"IBM Plex Mono", monospace', size: 11 } },
       },
     },
   };
@@ -905,6 +931,7 @@ function App() {
             <button type="button" className="nav-cta" onClick={handleOpenNewExpense}>
               + Expense
             </button>
+            <ThemeToggleSwitch theme={theme} onToggle={setTheme} />
             <button
               type="button"
               className="mobile-menu-btn"
@@ -1450,11 +1477,13 @@ function App() {
                 expenses={expenses}
                 budget={budgetValue}
                 animationTick={comboTick}
+                theme={theme}
               />
               <BehavioralFrequencyPanel
                 expenses={expenses}
                 budget={budgetValue}
                 animationTick={comboTick}
+                theme={theme}
               />
             </div>
           </div>

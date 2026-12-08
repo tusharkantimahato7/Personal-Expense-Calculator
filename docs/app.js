@@ -1320,6 +1320,21 @@
   // CB = bar % heights from expenses, CL = cumulative/trend % heights
   function combo(k, w, h, u, CB, CL, meta = {}) {
     k.clearRect(0, 0, w, h);
+    const light = isLightTheme();
+    const gridCol = light ? 'rgba(13, 12, 17, 0.12)' : 'rgba(236, 228, 253, 0.12)';
+    const axisCol = light ? 'rgba(13, 12, 17, 0.28)' : 'rgba(236, 228, 253, 0.25)';
+    const mintCol = light ? '#0bb874' : '#14f195';
+    const mintGlow = light ? 'rgba(11, 184, 116, 0.22)' : 'rgba(20, 241, 149, 0.2)';
+    const mintHover = light ? 'rgba(11, 184, 116, 0.26)' : 'rgba(20, 241, 149, 0.24)';
+    const barFill = light ? 'rgba(124, 42, 232, 0.62)' : 'rgba(153, 69, 255, 0.55)';
+    const barHover = light ? 'rgba(124, 42, 232, 0.86)' : 'rgba(153, 69, 255, 0.78)';
+    const barStroke = light ? 'rgba(124, 42, 232, 0.75)' : 'rgba(171, 102, 255, 0.52)';
+    const barHoverStroke = light ? '#0d0c11' : 'rgba(223, 205, 245, 0.82)';
+    const dotCore = light ? '#ffffff' : '#0d0c11';
+    const labelMuted = light ? 'rgba(75, 72, 89, 0.86)' : 'rgba(171, 171, 186, 0.78)';
+    const labelActive = light ? '#0d0c11' : '#ffffff';
+    const colHighlight = light ? 'rgba(124, 42, 232, 0.06)' : 'rgba(236, 228, 253, 0.045)';
+
     const isNarrow = w < 520;
     const floor = h - 32;
     const top = 22;
@@ -1327,16 +1342,16 @@
     const x0 = isNarrow ? 48 : 64;
     const x1 = w - (isNarrow ? 48 : 64);
 
-    // Grid lines (Solana lavender hairline rgba(236,228,253,0.12))
+    // Grid lines
     for (let i = 1; i <= 3; i += 1) {
       const y = lerp(floor, top, i / 3.4);
-      seg(k, x0 + 4, y, x1 - 4, y, 'rgba(236, 228, 253, 0.12)', 1.5);
+      seg(k, x0 + 4, y, x1 - 4, y, gridCol, 1.5);
     }
 
     // Left Y-axis, Right mint Y-axis, Bottom baseline
-    seg(k, x0, top, x0, floor, 'rgba(236, 228, 253, 0.25)', 2);
-    seg(k, x1, top, x1, floor, '#14f195', 2);
-    seg(k, x0, floor, x1, floor, 'rgba(236, 228, 253, 0.25)', 2);
+    seg(k, x0, top, x0, floor, axisCol, 2);
+    seg(k, x1, top, x1, floor, mintCol, 2);
+    seg(k, x0, floor, x1, floor, axisCol, 2);
 
     const fontSize = isNarrow ? 9 : 10;
     const barCeiling = Number(meta.barCeiling || 0);
@@ -1344,20 +1359,20 @@
 
     for (let i = 0; i <= 4; i += 1) {
       const y = lerp(floor, top, i / 4);
-      seg(k, x0 - 7, y, x0, y, 'rgba(236, 228, 253, 0.25)', 2);
-      seg(k, x1, y, x1 + 7, y, '#14f195', 2);
+      seg(k, x0 - 7, y, x0, y, axisCol, 2);
+      seg(k, x1, y, x1 + 7, y, mintCol, 2);
 
       if (i === 0 || i === 2 || i === 4) {
         const frac = i / 4;
         k.font = `500 ${fontSize}px "IBM Plex Mono", monospace`;
         k.textBaseline = 'middle';
         if (barCeiling > 0) {
-          k.fillStyle = 'rgba(171, 171, 186, 0.72)';
+          k.fillStyle = labelMuted;
           k.textAlign = 'right';
           k.fillText(formatAxisRupee(barCeiling * frac), x0 - 11, y);
         }
         if (cumCeiling > 0) {
-          k.fillStyle = 'rgba(20, 241, 149, 0.82)';
+          k.fillStyle = light ? '#089e62' : 'rgba(20, 241, 149, 0.82)';
           k.textAlign = 'left';
           k.fillText(formatAxisRupee(cumCeiling * frac), x1 + 11, y);
         }
@@ -1375,11 +1390,11 @@
     // Subtle hovered column highlight
     if (activeIndex >= 0 && activeIndex < CB.length) {
       const colX = x0 + slot * activeIndex;
-      k.fillStyle = 'rgba(236, 228, 253, 0.045)';
+      k.fillStyle = colHighlight;
       k.fillRect(colX + 2, top, Math.max(0, slot - 4), floor - top);
     }
 
-    // Translucent #9945ff violet bars
+    // Translucent violet bars
     CB.forEach((v, i) => {
       const t0 = 0.2 + i * barStep;
       const p = easeOut(P(u, t0, t0 + 0.36));
@@ -1388,14 +1403,14 @@
       const bx = x0 + slot * (i + 0.5) - bw / 2;
       const isHovered = i === activeIndex;
       rr(k, bx, floor - hh, bw, hh, 4);
-      k.fillStyle = isHovered ? 'rgba(153, 69, 255, 0.78)' : 'rgba(153, 69, 255, 0.55)';
+      k.fillStyle = isHovered ? barHover : barFill;
       k.fill();
-      k.strokeStyle = isHovered ? 'rgba(223, 205, 245, 0.82)' : 'rgba(171, 102, 255, 0.52)';
+      k.strokeStyle = isHovered ? barHoverStroke : barStroke;
       k.lineWidth = 1;
       k.stroke();
     });
 
-    // Electric mint #14f195 cumulative trend line
+    // Electric mint cumulative trend line
     const pts = CL.map((v, i) => [x0 + slot * (i + 0.5), floor - v * sc]);
     if (pts.length > 1) {
       const pl = P(u, 0.9, 1.7) * (pts.length - 1);
@@ -1416,26 +1431,26 @@
 
         k.lineJoin = 'round';
         k.lineCap = 'round';
-        k.strokeStyle = 'rgba(20, 241, 149, 0.2)';
+        k.strokeStyle = mintGlow;
         k.lineWidth = 7;
         drawTrendPath();
 
-        k.strokeStyle = '#14f195';
+        k.strokeStyle = mintCol;
         k.lineWidth = 3;
         drawTrendPath();
       }
     }
 
-    // Mint ring dots with #0d0c11 hollow cores
+    // Mint ring dots with hollow cores
     pts.forEach(([x, y], i) => {
       const s = easeOutBack(P(u, 0.85 + i * dotStep, 1.05 + i * dotStep));
       if (s > 0) {
         const isHovered = i === activeIndex;
         if (isHovered) {
-          dot(k, x, y, 10.5 * s, 'rgba(20, 241, 149, 0.24)');
+          dot(k, x, y, 10.5 * s, mintHover);
         }
-        dot(k, x, y, (isHovered ? 7.2 : 6) * s, '#14f195');
-        dot(k, x, y, (isHovered ? 3 : 2.5) * s, '#0d0c11');
+        dot(k, x, y, (isHovered ? 7.2 : 6) * s, mintCol);
+        dot(k, x, y, (isHovered ? 3 : 2.5) * s, dotCore);
       }
     });
 
@@ -1447,7 +1462,7 @@
     k.textBaseline = 'top';
     labels.forEach((label, i) => {
       const cx = x0 + slot * (i + 0.5);
-      k.fillStyle = i === activeIndex ? '#ffffff' : 'rgba(171, 171, 186, 0.78)';
+      k.fillStyle = i === activeIndex ? labelActive : labelMuted;
       k.fillText(shortenSlotLabel(label, maxChars), cx, floor + 11);
     });
   }
@@ -2152,6 +2167,24 @@
     ctx.restore();
   }
 
+  const LIGHT_EMOTION_COLORS = {
+    happy: { color: '#0bb874', secondary: '#089e62' },
+    surprise: { color: '#0bb874', secondary: '#7c2ae8' },
+    anxiety: { color: '#6b3cc9', secondary: '#7c2ae8' },
+    anger: { color: '#7c2ae8', secondary: '#e0244e' },
+    fear: { color: '#dc264d', secondary: '#b91c3c' },
+    disgust: { color: '#7c2ae8', secondary: '#0bb874' },
+    guilt: { color: '#5c4b8a', secondary: '#7c2ae8' },
+    sad: { color: '#4c3f6b', secondary: '#6b5b8c' },
+  };
+
+  function getEmotionColors(emoKey, emo) {
+    if (isLightTheme() && LIGHT_EMOTION_COLORS[emoKey]) {
+      return LIGHT_EMOTION_COLORS[emoKey];
+    }
+    return { color: emo.color, secondary: emo.secondary };
+  }
+
   function drawWaveformAndStickman() {
     const waveCanvas = $('#waveform-stickman-canvas');
     if (!waveCanvas) return;
@@ -2163,22 +2196,27 @@
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, width, height);
 
+    const light = isLightTheme();
     const emoKey = getActiveEmotionKey();
     const emo = EMOTIONS[emoKey];
+    const { color: emoColor, secondary: emoSecondary } = getEmotionColors(emoKey, emo);
+    const mintBar = light ? '#0bb874' : '#14f195';
+    const violetMid = light ? 'rgba(124, 42, 232, 0.72)' : 'rgba(153, 69, 255, 0.65)';
+    const violetBase = light ? 'rgba(124, 42, 232, 0.16)' : 'rgba(153, 69, 255, 0.14)';
     const { ratio } = getBehavioralMetrics();
     const intensity = clamp(0.28 + ratio * 0.72, 0.28, 1.25);
     const t = behavioralState.time;
 
     // Baseline
     const baseY = height - 30;
-    ctx.strokeStyle = 'rgba(236, 228, 253, 0.12)';
+    ctx.strokeStyle = light ? 'rgba(13, 12, 17, 0.14)' : 'rgba(236, 228, 253, 0.12)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(16, baseY);
     ctx.lineTo(width - 16, baseY);
     ctx.stroke();
 
-    // Live Frequency Level Visualizer (Multi-Bar Spectrum in #14f195 mint & #9945ff violet beside Stickman)
+    // Live Frequency Level Visualizer (Multi-Bar Spectrum in mint & violet beside Stickman)
     const specStartX = Math.max(106, width * 0.34);
     const specEndX = width - 16;
     const specWidth = Math.max(60, specEndX - specStartX);
@@ -2200,19 +2238,19 @@
 
       if (typeof ctx.createLinearGradient === 'function') {
         const barGrad = ctx.createLinearGradient(0, by, 0, baseY);
-        barGrad.addColorStop(0, level > 0.72 ? emo.color : '#14f195');
-        barGrad.addColorStop(0.58, 'rgba(153, 69, 255, 0.65)');
-        barGrad.addColorStop(1, 'rgba(153, 69, 255, 0.14)');
+        barGrad.addColorStop(0, level > 0.72 ? emoColor : mintBar);
+        barGrad.addColorStop(0.58, violetMid);
+        barGrad.addColorStop(1, violetBase);
         ctx.fillStyle = barGrad;
       } else {
-        ctx.fillStyle = 'rgba(153, 69, 255, 0.55)';
+        ctx.fillStyle = violetMid;
       }
 
       rr(ctx, bx, by, barW, bh, 2.5);
       ctx.fill();
 
       // Crisp mint peak cap
-      ctx.fillStyle = level > 0.75 ? emo.color : '#14f195';
+      ctx.fillStyle = level > 0.75 ? emoColor : mintBar;
       ctx.fillRect(bx, by - 2.5, barW, 2);
     }
 
@@ -2224,17 +2262,17 @@
     ctx.save();
     if (typeof ctx.createLinearGradient === 'function') {
       const grad = ctx.createLinearGradient(waveStartX, 0, waveEndX, 0);
-      grad.addColorStop(0, emo.color);
-      grad.addColorStop(0.55, emo.secondary);
-      grad.addColorStop(1, emo.color);
+      grad.addColorStop(0, emoColor);
+      grad.addColorStop(0.55, emoSecondary);
+      grad.addColorStop(1, emoColor);
       ctx.strokeStyle = grad;
     } else {
-      ctx.strokeStyle = emo.color;
+      ctx.strokeStyle = emoColor;
     }
 
     ctx.lineWidth = 2.4;
-    ctx.shadowColor = emo.color;
-    ctx.shadowBlur = (window.innerWidth || 1440) < 768 ? 6 : 12;
+    ctx.shadowColor = emoColor;
+    ctx.shadowBlur = light ? 4 : ((window.innerWidth || 1440) < 768 ? 6 : 12);
     ctx.beginPath();
 
     const steps = 110;
@@ -2262,7 +2300,7 @@
     ctx.restore();
 
     // Draw Exact Luminous Stickman on the left-center stage
-    drawStickman(ctx, Math.min(62, width * 0.2), baseY, emoKey, t, emo.color);
+    drawStickman(ctx, Math.min(62, width * 0.2), baseY, emoKey, t, emoColor);
 
     ctx.restore();
   }
@@ -2273,6 +2311,7 @@
     }
     const emoKey = getActiveEmotionKey();
     const emo = EMOTIONS[emoKey];
+    const { color: emoColor } = getEmotionColors(emoKey, emo);
     const { ratio } = getBehavioralMetrics();
     const pctLevel = Math.min(999, Math.round(ratio * 100));
 
@@ -2287,14 +2326,14 @@
 
     if (statusText) statusText.textContent = `STATE: ${emo.label}`;
     if (statusPill) {
-      statusPill.style.borderColor = emo.color;
-      statusPill.style.color = emo.color;
+      statusPill.style.borderColor = emoColor;
+      statusPill.style.color = emoColor;
     }
-    if (statusDot) statusDot.style.backgroundColor = emo.color;
+    if (statusDot) statusDot.style.backgroundColor = emoColor;
     if (waveHzLabel) waveHzLabel.textContent = emo.hz;
     if (levelBadge) {
       levelBadge.textContent = `LVL ${pctLevel}%`;
-      levelBadge.style.color = emo.color;
+      levelBadge.style.color = emoColor;
     }
     if (insightEl) insightEl.textContent = emo.insight;
     if (bodyCueEl) bodyCueEl.textContent = emo.bodyCue;
@@ -2304,8 +2343,8 @@
       const isMatch = btn.dataset.emotion === behavioralState.selectedMode;
       btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
       btn.classList.toggle('active', isMatch);
-      btn.style.borderColor = isMatch ? emo.color : '';
-      btn.style.color = isMatch ? emo.color : '';
+      btn.style.borderColor = isMatch ? emoColor : '';
+      btn.style.color = isMatch ? emoColor : '';
     });
 
     if (reducedMotionQuery.matches) {
@@ -3066,6 +3105,71 @@
     });
   }
 
+  /* === THEME TOGGLE BUTTON START === */
+  /*
+    From Uiverse.io by andrew-demchenk0 - https://uiverse.io/andrew-demchenk0/honest-stingray-90
+    MIT License, Copyright (c) andrew-demchenk0 (A)
+  */
+  const THEME_STORAGE_KEY = 'spendbook_theme_v1';
+
+  function isLightTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'light';
+  }
+
+  function applyTheme(nextTheme, persist = true) {
+    const resolved = nextTheme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', resolved);
+
+    const metaTheme = $('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', resolved === 'light' ? '#ffffff' : '#000000');
+    }
+
+    const toggleInput = $('#theme-toggle-input');
+    if (toggleInput) {
+      toggleInput.checked = resolved === 'dark';
+      toggleInput.setAttribute(
+        'aria-label',
+        resolved === 'dark' ? 'Switch to White Mode' : 'Switch to Black Mode',
+      );
+    }
+
+    if (persist) {
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, resolved);
+      } catch (_error) {
+        // Ignore storage errors in private browsing modes
+      }
+    }
+
+    updateBehavioralUI(false);
+    paintComboFrame(comboState.u);
+    drawWaveformAndStickman();
+  }
+
+  function initThemeToggle() {
+    let initial = document.documentElement.getAttribute('data-theme');
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'light' || saved === 'dark') {
+        initial = saved;
+      }
+    } catch (_error) {
+      // Default to dark mode
+    }
+    applyTheme(initial === 'light' ? 'light' : 'dark', false);
+
+    const toggleInput = $('#theme-toggle-input');
+    if (toggleInput) {
+      toggleInput.addEventListener('change', () => {
+        const next = toggleInput.checked ? 'dark' : 'light';
+        applyTheme(next, true);
+        announce(next === 'light' ? 'Switched to White Mode.' : 'Switched to Black Mode.');
+      });
+    }
+  }
+  /* === THEME TOGGLE BUTTON END === */
+
   /* ========================================================================
      BOOTSTRAP
      ======================================================================== */
@@ -3081,6 +3185,7 @@
     }
   }
 
+  initThemeToggle();
   initKineticIntroOverlay();
   initScrollMotion();
   initHorizontalMarquee();

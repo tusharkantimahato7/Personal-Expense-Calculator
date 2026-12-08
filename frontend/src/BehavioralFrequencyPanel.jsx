@@ -276,7 +276,18 @@ function drawStickman(ctx, cx, baseY, emoKey, t, color) {
   ctx.restore();
 }
 
-export default function BehavioralFrequencyPanel({ expenses, budget, animationTick = 0 }) {
+const LIGHT_EMOTION_COLORS = {
+  happy: { color: '#0bb874', secondary: '#089e62' },
+  surprise: { color: '#0bb874', secondary: '#7c2ae8' },
+  anxiety: { color: '#6b3cc9', secondary: '#7c2ae8' },
+  anger: { color: '#7c2ae8', secondary: '#e0244e' },
+  fear: { color: '#dc264d', secondary: '#b91c3c' },
+  disgust: { color: '#7c2ae8', secondary: '#0bb874' },
+  guilt: { color: '#5c4b8a', secondary: '#7c2ae8' },
+  sad: { color: '#4c3f6b', secondary: '#6b5b8c' },
+};
+
+export default function BehavioralFrequencyPanel({ expenses, budget, animationTick = 0, theme = 'dark' }) {
   const [selectedMode, setSelectedMode] = useState('auto');
   const stageRef = useRef(null);
   const canvasRef = useRef(null);
@@ -322,9 +333,13 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
 
   const activeEmotionKey = selectedMode === 'auto' ? metrics.autoEmotion : selectedMode;
   const emo = EMOTIONS[activeEmotionKey] || EMOTIONS.happy;
+  const isLight = theme === 'light';
+  const emoPalette = isLight && LIGHT_EMOTION_COLORS[activeEmotionKey]
+    ? LIGHT_EMOTION_COLORS[activeEmotionKey]
+    : { color: emo.color, secondary: emo.secondary };
 
-  const liveRef = useRef({ activeEmotionKey, emo, ratio: metrics.ratio });
-  liveRef.current = { activeEmotionKey, emo, ratio: metrics.ratio };
+  const liveRef = useRef({ activeEmotionKey, emo, emoPalette, isLight, ratio: metrics.ratio });
+  liveRef.current = { activeEmotionKey, emo, emoPalette, isLight, ratio: metrics.ratio };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -346,23 +361,26 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
         canvas.height = targetH;
       }
 
-      const { activeEmotionKey: emoKey, emo: currentEmo, ratio } = liveRef.current;
+      const { activeEmotionKey: emoKey, emo: currentEmo, emoPalette: pal, isLight: light, ratio } = liveRef.current;
       const t = timeRef.current;
       const intensity = clamp(0.28 + ratio * 0.72, 0.28, 1.25);
+      const mintBar = light ? '#0bb874' : '#14f195';
+      const violetMid = light ? 'rgba(124, 42, 232, 0.72)' : 'rgba(153, 69, 255, 0.65)';
+      const violetBase = light ? 'rgba(124, 42, 232, 0.16)' : 'rgba(153, 69, 255, 0.14)';
 
       ctx.save();
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, width, height);
 
       const baseY = height - 30;
-      ctx.strokeStyle = 'rgba(236, 228, 253, 0.12)';
+      ctx.strokeStyle = light ? 'rgba(13, 12, 17, 0.14)' : 'rgba(236, 228, 253, 0.12)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(16, baseY);
       ctx.lineTo(width - 16, baseY);
       ctx.stroke();
 
-      // Live Frequency Level Visualizer (Multi-bar spectrum in #14f195 mint & #9945ff violet)
+      // Live Frequency Level Visualizer (Multi-bar spectrum in mint & violet)
       const specStartX = Math.max(106, width * 0.34);
       const specEndX = width - 16;
       const specWidth = Math.max(60, specEndX - specStartX);
@@ -383,14 +401,14 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
         const by = baseY - bh;
 
         const barGrad = ctx.createLinearGradient(0, by, 0, baseY);
-        barGrad.addColorStop(0, level > 0.72 ? currentEmo.color : '#14f195');
-        barGrad.addColorStop(0.58, 'rgba(153, 69, 255, 0.65)');
-        barGrad.addColorStop(1, 'rgba(153, 69, 255, 0.14)');
+        barGrad.addColorStop(0, level > 0.72 ? pal.color : mintBar);
+        barGrad.addColorStop(0.58, violetMid);
+        barGrad.addColorStop(1, violetBase);
         ctx.fillStyle = barGrad;
         rr(ctx, bx, by, barW, bh, 2.5);
         ctx.fill();
 
-        ctx.fillStyle = level > 0.75 ? currentEmo.color : '#14f195';
+        ctx.fillStyle = level > 0.75 ? pal.color : mintBar;
         ctx.fillRect(bx, by - 2.5, barW, 2);
       }
 
@@ -401,13 +419,13 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
 
       ctx.save();
       const grad = ctx.createLinearGradient(waveStartX, 0, waveEndX, 0);
-      grad.addColorStop(0, currentEmo.color);
-      grad.addColorStop(0.55, currentEmo.secondary);
-      grad.addColorStop(1, currentEmo.color);
+      grad.addColorStop(0, pal.color);
+      grad.addColorStop(0.55, pal.secondary);
+      grad.addColorStop(1, pal.color);
       ctx.strokeStyle = grad;
       ctx.lineWidth = 2.4;
-      ctx.shadowColor = currentEmo.color;
-      ctx.shadowBlur = (window.innerWidth || 1440) < 768 ? 6 : 12;
+      ctx.shadowColor = pal.color;
+      ctx.shadowBlur = light ? 4 : ((window.innerWidth || 1440) < 768 ? 6 : 12);
       ctx.beginPath();
 
       const steps = 110;
@@ -435,7 +453,7 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
       ctx.restore();
 
       // Exact Luminous Stickman on the left-center stage
-      drawStickman(ctx, Math.min(62, width * 0.2), baseY, emoKey, t, currentEmo.color);
+      drawStickman(ctx, Math.min(62, width * 0.2), baseY, emoKey, t, pal.color);
       ctx.restore();
     };
 
@@ -509,12 +527,12 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
         </div>
         <span
           className="emotion-status-pill"
-          style={{ borderColor: emo.color, color: emo.color }}
+          style={{ borderColor: emoPalette.color, color: emoPalette.color }}
         >
           <span
             className="emotion-dot"
             aria-hidden="true"
-            style={{ backgroundColor: emo.color }}
+            style={{ backgroundColor: emoPalette.color }}
           />
           <span>STATE: {emo.label}</span>
         </span>
@@ -529,7 +547,7 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
         />
         <div className="frequency-canvas-badges" aria-hidden="true">
           <span className="frequency-hz-badge">{emo.hz}</span>
-          <span className="frequency-level-badge" style={{ color: emo.color }}>
+          <span className="frequency-level-badge" style={{ color: emoPalette.color }}>
             LVL {metrics.pctLevel}%
           </span>
         </div>
@@ -551,7 +569,7 @@ export default function BehavioralFrequencyPanel({ expenses, budget, animationTi
               data-emotion={key}
               aria-pressed={isMatch}
               className={`emotion-pill ${isMatch ? 'active' : ''}`}
-              style={isMatch ? { borderColor: emo.color, color: emo.color } : undefined}
+              style={isMatch ? { borderColor: emoPalette.color, color: emoPalette.color } : undefined}
               onClick={() => setSelectedMode(key)}
             >
               {label}
