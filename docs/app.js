@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'stillbook_luminous_vault_v1';
+  const STORAGE_KEY = 'spendbook_luminous_vault_v1';
+  const LEGACY_STORAGE_KEY = 'stillbook_luminous_vault_v1';
   const MAX_AMOUNT = 100000000;
   const DEFAULT_CATEGORIES = [
     'Housing',
@@ -192,9 +193,11 @@
     const orbMint = $('[data-parallax="mint"]');
     const orbLavender = $('[data-parallax="lavender"]');
     const ambientRibbon = $('[data-parallax="ribbon"]');
+    const ambientStreaks = $('[data-parallax="streaks"]');
     const ambientScanlines = $('[data-parallax="scanlines"]');
     const heroStreaks = $('[data-parallax="hero-streaks"]');
     const heroRibbon = $('[data-parallax="hero-ribbon"]');
+    const depthLayers = $$('[data-depth]');
 
     let targetScroll = window.scrollY || 0;
     let currentScroll = targetScroll;
@@ -218,46 +221,63 @@
 
       // Smooth multi-layer GPU parallax transforms (pure translate3d + opacity)
       if (orbViolet) {
-        const vx = -progress * 110;
-        const vy = progress * 145;
-        const vScale = 1 + Math.sin(progress * Math.PI) * 0.14;
+        const vx = -progress * 150;
+        const vy = progress * 190;
+        const vScale = 1 + Math.sin(progress * Math.PI) * 0.18;
         orbViolet.style.transform = `translate3d(${vx.toFixed(2)}px, ${vy.toFixed(2)}px, 0) scale(${vScale.toFixed(3)})`;
-        orbViolet.style.opacity = (0.86 - progress * 0.22).toFixed(3);
+        orbViolet.style.opacity = (0.92 - progress * 0.2).toFixed(3);
       }
 
       if (orbMint) {
-        const mx = progress * 140;
-        const my = -progress * 160;
-        const mScale = 0.94 + Math.sin(progress * Math.PI * 1.15) * 0.18;
+        const mx = progress * 185;
+        const my = -progress * 205;
+        const mScale = 0.94 + Math.sin(progress * Math.PI * 1.15) * 0.22;
         orbMint.style.transform = `translate3d(${mx.toFixed(2)}px, ${my.toFixed(2)}px, 0) scale(${mScale.toFixed(3)})`;
-        orbMint.style.opacity = (0.62 + Math.sin(progress * Math.PI) * 0.34).toFixed(3);
+        orbMint.style.opacity = (0.68 + Math.sin(progress * Math.PI) * 0.32).toFixed(3);
       }
 
       if (orbLavender) {
-        const lx = Math.sin(progress * Math.PI * 2) * 70;
-        const ly = -progress * 90;
+        const lx = Math.sin(progress * Math.PI * 2) * 95;
+        const ly = -progress * 120;
         orbLavender.style.transform = `translate3d(${lx.toFixed(2)}px, ${ly.toFixed(2)}px, 0)`;
       }
 
       if (ambientRibbon) {
-        const rx = -progress * 42;
-        const ry = -progress * 88;
-        const rot = (progress - 0.5) * 4.5;
+        const rx = -progress * 64;
+        const ry = -progress * 124;
+        const rot = (progress - 0.5) * 6.5;
         ambientRibbon.style.transform = `translate3d(${rx.toFixed(2)}px, ${ry.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
       }
 
+      if (ambientStreaks) {
+        ambientStreaks.style.transform = `translate3d(0, ${(-progress * 90).toFixed(2)}px, 0)`;
+      }
+
       if (ambientScanlines) {
-        const sy = (scrollPos * 0.08) % 32;
+        const sy = (scrollPos * 0.1) % 32;
         ambientScanlines.style.transform = `translate3d(0, ${(-sy).toFixed(2)}px, 0)`;
       }
 
-      // Subtle hero depth parallax while hero is near the viewport
-      if (scrollPos < 1100) {
+      // Section-level depth parallax glows
+      const vh = window.innerHeight || 900;
+      depthLayers.forEach((layer) => {
+        const depth = Number(layer.dataset.depth || 0.1);
+        const parent = layer.parentElement;
+        if (!parent || typeof parent.getBoundingClientRect !== 'function') return;
+        const rect = parent.getBoundingClientRect();
+        if (rect.bottom < -120 || rect.top > vh + 120) return;
+        const centerOffset = (rect.top + rect.height * 0.5) - vh * 0.5;
+        const shiftY = -centerOffset * depth;
+        layer.style.transform = `translate3d(0, ${shiftY.toFixed(2)}px, 0)`;
+      });
+
+      // Energetic hero depth parallax while hero is near the viewport
+      if (scrollPos < 1200) {
         if (heroStreaks) {
-          heroStreaks.style.transform = `translate3d(${(scrollPos * 0.05).toFixed(2)}px, ${(scrollPos * 0.16).toFixed(2)}px, 0)`;
+          heroStreaks.style.transform = `translate3d(${(scrollPos * 0.08).toFixed(2)}px, ${(scrollPos * 0.22).toFixed(2)}px, 0)`;
         }
         if (heroRibbon) {
-          heroRibbon.style.transform = `translate3d(${(-scrollPos * 0.04).toFixed(2)}px, ${(scrollPos * 0.11).toFixed(2)}px, 0)`;
+          heroRibbon.style.transform = `translate3d(${(-scrollPos * 0.06).toFixed(2)}px, ${(scrollPos * 0.16).toFixed(2)}px, 0)`;
         }
       }
     }
@@ -329,6 +349,121 @@
 
     $$('[data-reveal]').forEach((el) => {
       observeRevealElement(el, Number(el.dataset.revealDelay || 0));
+    });
+  }
+
+  /* ========================================================================
+     HYPE MICRO-INTERACTIONS (MAGNETIC CTA, 3D TILT, SHIMMER & ROLL-UP)
+     ======================================================================== */
+
+  const numberTrackers = new Map();
+  const numberAnimFrames = new Map();
+
+  function animateMetricValue(selector, targetValue, formatterFn, emptyText = null) {
+    const el = $(selector);
+    if (!el) return;
+
+    if (numberAnimFrames.has(selector) && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(numberAnimFrames.get(selector));
+      numberAnimFrames.delete(selector);
+    }
+
+    if (emptyText !== null) {
+      numberTrackers.set(selector, 0);
+      el.textContent = emptyText;
+      el.classList.remove('is-pulsing');
+      return;
+    }
+
+    const nextNum = Number(targetValue) || 0;
+    const prevNum = numberTrackers.has(selector) ? numberTrackers.get(selector) : null;
+    numberTrackers.set(selector, nextNum);
+
+    const formattedFinal = formatterFn(nextNum);
+
+    if (reducedMotionQuery.matches || typeof window.requestAnimationFrame !== 'function' || prevNum === null) {
+      el.textContent = formattedFinal;
+      return;
+    }
+
+    if (Math.abs(nextNum - prevNum) < 0.005) {
+      el.textContent = formattedFinal;
+      return;
+    }
+
+    el.classList.add('is-pulsing');
+    const duration = 380;
+    const getNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+    const startTime = getNow();
+
+    const step = () => {
+      const elapsed = getNow() - startTime;
+      const t = Math.min(1, Math.max(0, elapsed / duration));
+      const eased = 1 - ((1 - t) ** 3);
+      const current = prevNum + (nextNum - prevNum) * eased;
+      el.textContent = t >= 1 ? formattedFinal : formatterFn(current);
+      if (t < 1) {
+        numberAnimFrames.set(selector, window.requestAnimationFrame(step));
+      } else {
+        numberAnimFrames.delete(selector);
+        setTimeout(() => el.classList.remove('is-pulsing'), 180);
+      }
+    };
+
+    numberAnimFrames.set(selector, window.requestAnimationFrame(step));
+  }
+
+  function initHypeInteractions() {
+    if (reducedMotionQuery.matches) return;
+    const finePointer = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: fine)').matches
+      : true;
+    if (!finePointer) return;
+
+    // Magnetic pill CTAs
+    $$('[data-magnetic]').forEach((btn) => {
+      btn.addEventListener('pointermove', (event) => {
+        if (typeof btn.getBoundingClientRect !== 'function') return;
+        const rect = btn.getBoundingClientRect();
+        const relX = ((event.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 16;
+        const relY = ((event.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 12;
+        btn.style.setProperty('--mx', `${relX.toFixed(1)}px`);
+        btn.style.setProperty('--my', `${relY.toFixed(1)}px`);
+      });
+      btn.addEventListener('pointerleave', () => {
+        btn.style.setProperty('--mx', '0px');
+        btn.style.setProperty('--my', '0px');
+      });
+    });
+
+    // Interactive 3D tilt + glowing mint/violet spotlight on Core Team cards
+    $$('[data-tilt]').forEach((card) => {
+      card.addEventListener('pointermove', (event) => {
+        if (typeof card.getBoundingClientRect !== 'function') return;
+        const rect = card.getBoundingClientRect();
+        const px = (event.clientX - rect.left) / Math.max(1, rect.width);
+        const py = (event.clientY - rect.top) / Math.max(1, rect.height);
+        const rotY = (px - 0.5) * 12;
+        const rotX = (0.5 - py) * 10;
+        card.style.setProperty('--rx', `${rotX.toFixed(2)}deg`);
+        card.style.setProperty('--ry', `${rotY.toFixed(2)}deg`);
+        card.style.setProperty('--gx', `${(px * 100).toFixed(1)}%`);
+        card.style.setProperty('--gy', `${(py * 100).toFixed(1)}%`);
+      });
+      card.addEventListener('pointerleave', () => {
+        card.style.setProperty('--rx', '0deg');
+        card.style.setProperty('--ry', '0deg');
+      });
+    });
+
+    // Cursor-reactive shimmer hairline borders on metric, action, and team cards
+    $$('[data-shimmer]').forEach((card) => {
+      card.addEventListener('pointermove', (event) => {
+        if (typeof card.getBoundingClientRect !== 'function') return;
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--sx', `${(event.clientX - rect.left).toFixed(1)}px`);
+        card.style.setProperty('--sy', `${(event.clientY - rect.top).toFixed(1)}px`);
+      });
     });
   }
 
@@ -416,10 +551,13 @@
 
   function readVault() {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw = window.localStorage.getItem(STORAGE_KEY) || window.localStorage.getItem(LEGACY_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.expenses) && parsed.budgets && typeof parsed.budgets === 'object') {
+          if (!window.localStorage.getItem(STORAGE_KEY)) {
+            writeVault(parsed);
+          }
           return parsed;
         }
       }
@@ -489,7 +627,7 @@
   }
 
   /* ========================================================================
-     FLASK API CLIENT (USED WHEN SERVED FROM /stillbook)
+     FLASK API CLIENT (USED WHEN SERVED BY FLASK)
      ======================================================================== */
 
   async function apiRequest(path, options = {}) {
@@ -721,18 +859,18 @@
 
     $('#active-month-badge').textContent = ym;
     $('#hero-mode-label').textContent = state.mode === 'api'
-      ? 'STILLBOOK // FLASK SQLITE LIVE SYNC'
-      : 'STILLBOOK // SELF-CONTAINED LOCAL VAULT';
+      ? 'SPENDBOOK // FLASK SQLITE LIVE SYNC'
+      : 'SPENDBOOK // SELF-CONTAINED LOCAL VAULT';
 
-    $('#remaining-total').textContent = formatCompactCurrency(remaining);
+    animateMetricValue('#remaining-total', remaining, formatCompactCurrency);
     $('#remaining-label').textContent = budget > 0
       ? (remaining < 0 ? 'Over monthly budget' : `Safe runway: ${formatCurrency(safeDaily)}/day`)
       : 'Set a monthly budget';
 
-    $('#spent-total').textContent = formatCompactCurrency(spent);
+    animateMetricValue('#spent-total', spent, formatCompactCurrency);
     $('#expense-count').textContent = `${count} ${count === 1 ? 'transaction' : 'transactions'} logged`;
 
-    $('#savings-rate').textContent = budget > 0 ? `${savingsRate.toFixed(1)}%` : '—';
+    animateMetricValue('#savings-rate', savingsRate, (v) => `${v.toFixed(1)}%`, budget > 0 ? null : '—');
     $('#budget-caption').textContent = `Budget cap: ${formatCurrency(budget)}`;
 
     const chip = $('#warning-state-chip');
@@ -772,7 +910,7 @@
       const offset = circumference - (capped / 100) * circumference;
       arc.setAttribute('stroke-dashoffset', offset.toFixed(2));
     }
-    $('#insight-percent').textContent = budget > 0 ? `${Math.round(utilization)}%` : '—';
+    animateMetricValue('#insight-percent', utilization, (v) => `${Math.round(v)}%`, budget > 0 ? null : '—');
     $('#insight-kicker').textContent = `LIVE INSIGHT // ${ym}`;
 
     if (budget <= 0) {
@@ -855,7 +993,7 @@
 
     const filtered = getFilteredExpenses();
     const visibleTotal = filtered.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-    $('#filtered-subtotal').textContent = formatCurrency(visibleTotal);
+    animateMetricValue('#filtered-subtotal', visibleTotal, formatCurrency);
 
     const hasActiveFilter = state.activeCategory !== 'ALL' || Boolean(state.searchQuery.trim());
     if (clearFiltersBtn) {
@@ -1000,7 +1138,7 @@
       .sort((a, b) => b.value - a.value);
 
     const total = pairs.reduce((sum, entry) => sum + entry.value, 0);
-    donutTotal.textContent = formatCompactCurrency(total);
+    animateMetricValue('#donut-total', total, formatCompactCurrency);
 
     if (total <= 0) {
       donut.style.background = 'rgba(236, 228, 253, 0.08)';
@@ -1149,7 +1287,7 @@
     link.href = url;
     const ym = monthInput.value || currentMonth();
     const catSlug = state.activeCategory === 'ALL' ? 'all' : state.activeCategory.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    link.download = `stillbook-expenses-${ym}-${catSlug}.csv`;
+    link.download = `spendbook-expenses-${ym}-${catSlug}.csv`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -1475,5 +1613,6 @@
 
   initScrollMotion();
   initRevealObserver();
+  initHypeInteractions();
   init();
 })();

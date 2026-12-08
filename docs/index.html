@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="Stillbook Expense Ledger — precision personal expense calculator with monthly budgets, live telemetry, category breakdown, and instant CSV export.">
-  <title>Stillbook — Expense Ledger</title>
+  <meta name="description" content="Spendbook Expense Ledger — precision personal expense calculator with monthly budgets, live telemetry, category breakdown, and instant CSV export.">
+  <title>Spendbook — Expense Ledger</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000000'/%3E%3Cpath d='M16 42L26 32H48L38 42H16Z' fill='%2314f195'/%3E%3Cpath d='M16 22L26 32H48L38 22H16Z' fill='%239945ff' fill-opacity='0.9'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,6 +14,7 @@
   <script src="./app.js" defer></script>
 </head>
 <body>
+  <!-- Spendbook Expense Ledger (served by Flask legacy /stillbook Stillbook route when hosted via app.py) -->
   <!-- FIXED 60FPS SCROLL-REACTIVE LIQUID LIGHT BACKGROUND (z-index: 0, pointer-events: none) -->
   <div class="ambient-canvas" id="ambient-canvas" aria-hidden="true">
     <div class="ambient-layer ambient-orb ambient-orb-violet" data-parallax="violet"></div>
@@ -54,13 +55,21 @@
       <path d="M-50 908 C295 720, 530 590, 862 510 C1182 434, 1380 262, 1705 118"
             stroke="url(#ambientRibbonMint)" stroke-width="1.5" stroke-linecap="round"/>
     </svg>
+    <div class="ambient-layer ambient-streaks" data-parallax="streaks">
+      <span class="kinetic-streak" style="--y:12%;--w:34vw;--dur:7.5s;--delay:-1.2s;--peak:0.55"></span>
+      <span class="kinetic-streak is-violet" style="--y:24%;--w:46vw;--dur:10s;--delay:-6s;--peak:0.6"></span>
+      <span class="kinetic-streak" style="--y:39%;--w:28vw;--dur:6.4s;--delay:-3.4s;--peak:0.45"></span>
+      <span class="kinetic-streak is-violet" style="--y:55%;--w:40vw;--dur:8.8s;--delay:-0.6s;--peak:0.5"></span>
+      <span class="kinetic-streak" style="--y:68%;--w:52vw;--dur:11.5s;--delay:-8s;--peak:0.58"></span>
+      <span class="kinetic-streak is-violet" style="--y:83%;--w:30vw;--dur:7s;--delay:-4.6s;--peak:0.45"></span>
+    </div>
     <div class="ambient-layer ambient-scanlines" data-parallax="scanlines"></div>
     <div class="ambient-vignette"></div>
   </div>
 
   <header class="navbar" id="top-nav">
     <div class="nav-container">
-      <a class="brand" href="#top" aria-label="Stillbook Expense Ledger home">
+      <a class="brand" href="#top" aria-label="Spendbook Expense Ledger home">
         <span class="brand-glyph" aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
             <path d="M4 16.5L7.6 13H20L16.4 16.5H4Z" fill="#14f195"/>
@@ -68,7 +77,7 @@
             <path d="M4 7L7.6 3.5H20L16.4 7H4Z" fill="#9945ff"/>
           </svg>
         </span>
-        <span class="brand-name">Stillbook</span>
+        <span class="brand-name">Spendbook</span>
         <span class="brand-tag">EXPENSE LEDGER</span>
       </a>
 
@@ -77,6 +86,7 @@
         <a class="nav-link" href="#terminal">Ledger</a>
         <a class="nav-link" href="#breakdown">Breakdown</a>
         <a class="nav-link" href="#tools">Tools</a>
+        <a class="nav-link" href="#team">Team</a>
       </nav>
 
       <div class="nav-controls">
@@ -111,6 +121,7 @@
         <a class="mobile-link" href="#terminal">Ledger Terminal</a>
         <a class="mobile-link" href="#breakdown">Category Breakdown</a>
         <a class="mobile-link" href="#tools">Quick Tools</a>
+        <a class="mobile-link" href="#team">Core Team</a>
         <div class="mobile-drawer-actions">
           <button class="btn-secondary-sm open-expense-trigger" type="button">+ Record Expense</button>
           <button class="btn-secondary-sm open-budget-trigger" type="button">Budget Planner</button>
@@ -126,11 +137,11 @@
     <section class="hero-stage" aria-labelledby="hero-title">
       <div class="liquid-stage" aria-hidden="true">
         <div class="liquid-streaks" data-parallax="hero-streaks">
-          <span class="streak streak-violet-1"></span>
-          <span class="streak streak-violet-2"></span>
-          <span class="streak streak-mint-1"></span>
-          <span class="streak streak-mint-2"></span>
-          <span class="streak streak-core"></span>
+          <span class="streak streak-violet-1" style="--s:0;--drift:7s"></span>
+          <span class="streak streak-violet-2" style="--s:1;--drift:9s"></span>
+          <span class="streak streak-mint-1" style="--s:2;--drift:6s"></span>
+          <span class="streak streak-mint-2" style="--s:3;--drift:8s"></span>
+          <span class="streak streak-core" style="--s:4;--drift:5.5s"></span>
         </div>
         <div class="liquid-scanlines"></div>
         <svg class="liquid-ribbon" data-parallax="hero-ribbon" viewBox="0 0 1440 780" preserveAspectRatio="xMidYMax slice" fill="none">
@@ -175,22 +186,25 @@
 
       <div class="container hero-content">
         <div class="opening-copy">
-          <div class="hero-eyebrow">
+          <div class="hero-eyebrow hero-enter" style="--i:0">
             <span class="scan-dot" aria-hidden="true"></span>
-            <span id="hero-mode-label">STILLBOOK // PERSONAL EXPENSE CALCULATOR</span>
+            <span id="hero-mode-label">SPENDBOOK // PERSONAL EXPENSE CALCULATOR</span>
           </div>
 
           <h1 id="hero-title" class="display-title">
-            <span class="w-med">Precision control</span>
-            <span class="w-light">over every rupee you spend.</span>
+            <span class="w-med hero-enter hero-line" style="--i:1">Precision control</span>
+            <span class="w-light hero-enter hero-line" style="--i:2">over every rupee you spend.</span>
           </h1>
 
-          <p class="hero-support">
+          <p class="hero-support hero-enter" style="--i:4">
             Track monthly cash flow, monitor budget runway, and audit every transaction inside a high-contrast dark ledger built for daily clarity.
           </p>
 
-          <div class="hero-actions">
-            <button class="btn-primary open-expense-trigger" type="button">
+          <div class="hero-actions hero-enter" style="--i:5">
+            <button class="btn-primary btn-magnetic open-expense-trigger" type="button" data-magnetic>
+              <span class="cta-glow" aria-hidden="true"></span>
+              <span class="cta-ring" aria-hidden="true"></span>
+              <span class="cta-ring cta-ring-delay" aria-hidden="true"></span>
               <span>Record expense</span>
               <span class="btn-circle" aria-hidden="true">
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
@@ -205,7 +219,7 @@
         </div>
 
         <!-- Compact Lavender Interruption / Live Insight Card -->
-        <aside class="insight-pill-card" aria-label="Live budget insight">
+        <aside class="insight-pill-card hero-enter" style="--i:6" aria-label="Live budget insight">
           <div class="insight-artwork" aria-hidden="true">
             <svg class="insight-ring" viewBox="0 0 120 120" fill="none">
               <defs>
@@ -220,7 +234,7 @@
                       transform="rotate(-90 60 60)"/>
             </svg>
             <div class="insight-ring-center">
-              <strong id="insight-percent">0%</strong>
+              <strong id="insight-percent" class="roll-number">0%</strong>
               <span>USED</span>
             </div>
           </div>
@@ -248,7 +262,7 @@
 
     <!-- SECTION 2: 4-COLUMN RULED FINANCIAL PROOF GRID + GREEN SPEED FIELD -->
     <section class="section-block proof-section" id="metrics" aria-labelledby="metrics-title">
-      <div class="speed-field" aria-hidden="true">
+      <div class="speed-field" data-depth="0.12" aria-hidden="true">
         <svg viewBox="0 0 1440 280" preserveAspectRatio="none" fill="none">
           <defs>
             <filter id="speedBlur" x="-10%" y="-40%" width="120%" height="180%">
@@ -286,7 +300,8 @@
 
         <div class="proof-enclosure">
           <div class="proof-grid" role="list" aria-label="Monthly financial metrics">
-            <article class="proof-cell" role="listitem" data-reveal data-reveal-delay="0">
+            <article class="proof-cell" role="listitem" data-reveal data-reveal-delay="0" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
               <div class="proof-cell-top">
                 <span class="proof-code">01 // BALANCE</span>
                 <svg class="proof-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -295,13 +310,14 @@
                 </svg>
               </div>
               <div class="proof-cell-bottom">
-                <p class="proof-value" id="remaining-total">₹0.00</p>
+                <p class="proof-value roll-number" id="remaining-total">₹0.00</p>
                 <p class="proof-label">Total Balance</p>
                 <p class="proof-sub" id="remaining-label">From monthly budget</p>
               </div>
             </article>
 
-            <article class="proof-cell" role="listitem" data-reveal data-reveal-delay="60">
+            <article class="proof-cell" role="listitem" data-reveal data-reveal-delay="60" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
               <div class="proof-cell-top">
                 <span class="proof-code">02 // OUTFLOW</span>
                 <svg class="proof-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -310,25 +326,27 @@
                 </svg>
               </div>
               <div class="proof-cell-bottom">
-                <p class="proof-value" id="spent-total">₹0.00</p>
+                <p class="proof-value roll-number" id="spent-total">₹0.00</p>
                 <p class="proof-label">Monthly Spend</p>
                 <p class="proof-sub" id="expense-count">0 expenses recorded</p>
               </div>
             </article>
 
-            <article class="proof-cell" role="listitem" data-reveal data-reveal-delay="120">
+            <article class="proof-cell" role="listitem" data-reveal data-reveal-delay="120" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
               <div class="proof-cell-top">
                 <span class="proof-code">03 // RETENTION</span>
                 <span class="state-chip" id="warning-state-chip">HEALTHY</span>
               </div>
               <div class="proof-cell-bottom">
-                <p class="proof-value" id="savings-rate">0.0%</p>
+                <p class="proof-value roll-number" id="savings-rate">0.0%</p>
                 <p class="proof-label">Savings Rate</p>
                 <p class="proof-sub" id="budget-caption">Budget: ₹0.00</p>
               </div>
             </article>
 
-            <article class="proof-cell" role="listitem" data-reveal data-reveal-delay="180">
+            <article class="proof-cell" role="listitem" data-reveal data-reveal-delay="180" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
               <div class="proof-cell-top">
                 <span class="proof-code">04 // DOMINANT</span>
                 <svg class="proof-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -370,7 +388,9 @@
             <span class="w-light">Log, filter, and audit in real time.</span>
           </h2>
           <div class="section-head-actions">
-            <button id="toggle-inline-form" class="btn-primary btn-primary-compact" type="button" aria-expanded="false">
+            <button id="toggle-inline-form" class="btn-primary btn-primary-compact btn-magnetic" type="button" aria-expanded="false" data-magnetic>
+              <span class="cta-glow" aria-hidden="true"></span>
+              <span class="cta-ring" aria-hidden="true"></span>
               <span>Add expense</span>
               <span class="btn-circle" aria-hidden="true">
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
@@ -491,7 +511,7 @@
             <div class="rail-footer">
               <div class="rail-stat">
                 <span class="rail-stat-label">VISIBLE TOTAL</span>
-                <strong id="filtered-subtotal" class="rail-stat-value">₹0.00</strong>
+                <strong id="filtered-subtotal" class="rail-stat-value roll-number">₹0.00</strong>
               </div>
               <div class="rail-stat">
                 <span class="rail-stat-label">ENGINE</span>
@@ -533,7 +553,7 @@
               <div id="donut" class="donut-ring" role="img" aria-label="Category spending distribution chart">
                 <div class="donut-core">
                   <span class="donut-kicker">TOTAL SPENT</span>
-                  <strong id="donut-total">₹0.00</strong>
+                  <strong id="donut-total" class="roll-number">₹0.00</strong>
                 </div>
               </div>
               <div id="category-bars" class="category-bars"></div>
@@ -573,7 +593,7 @@
     <section class="section-block tools-section" id="tools" aria-labelledby="tools-title">
       <div class="container">
         <div class="tools-stage">
-          <div class="tools-glow" aria-hidden="true">
+          <div class="tools-glow" data-depth="0.1" aria-hidden="true">
             <span class="tools-orb tools-orb-violet"></span>
             <span class="tools-orb tools-orb-mint"></span>
             <div class="tools-wireframe"></div>
@@ -590,7 +610,8 @@
           </div>
 
           <div class="action-grid">
-            <button class="action-tile open-budget-trigger" type="button" data-reveal data-reveal-delay="0">
+            <button class="action-tile open-budget-trigger" type="button" data-reveal data-reveal-delay="0" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
               <span class="action-tile-icon" aria-hidden="true">
                 <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
                   <rect x="6" y="8" width="28" height="24" rx="4" stroke="#ffffff" stroke-width="1.6"/>
@@ -606,7 +627,8 @@
               <span class="action-tile-meta">OPEN PLANNER ↗</span>
             </button>
 
-            <a class="action-tile" href="#breakdown" data-reveal data-reveal-delay="75">
+            <a class="action-tile" href="#breakdown" data-reveal data-reveal-delay="75" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
               <span class="action-tile-icon" aria-hidden="true">
                 <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
                   <circle cx="20" cy="20" r="13" stroke="#ffffff" stroke-width="1.6"/>
@@ -621,7 +643,8 @@
               <span class="action-tile-meta">INSPECT WEIGHTS ↓</span>
             </a>
 
-            <button class="action-tile export-csv-trigger" type="button" data-reveal data-reveal-delay="150">
+            <button class="action-tile export-csv-trigger" type="button" data-reveal data-reveal-delay="150" data-shimmer>
+              <span class="shimmer-ring" aria-hidden="true"></span>
               <span class="action-tile-icon" aria-hidden="true">
                 <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
                   <path d="M20 7V24M20 24L13.5 17.5M20 24L26.5 17.5" stroke="#14f195" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -634,6 +657,86 @@
               </span>
               <span class="action-tile-meta">EXPORT LEDGER ↓</span>
             </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: BUILT BY / CORE TEAM -->
+    <section class="section-block team-section" id="team" aria-labelledby="team-title">
+      <div class="team-glow" data-depth="0.14" aria-hidden="true">
+        <span class="team-orb team-orb-violet"></span>
+        <span class="team-orb team-orb-mint"></span>
+      </div>
+
+      <div class="container">
+        <div class="section-head team-head" data-reveal>
+          <div>
+            <p class="mono-kicker team-kicker"><span class="scan-dot" aria-hidden="true"></span>BUILT BY // CORE TEAM</p>
+            <h2 id="team-title" class="section-title">
+              <span class="w-med">Three builders.</span>
+              <span class="w-light">One relentless ledger.</span>
+            </h2>
+          </div>
+          <p class="team-support">Spendbook is designed, engineered, and shipped by a three-person core team building faster, more honest money tools.</p>
+        </div>
+
+        <div class="team-grid">
+          <div class="team-card-wrap" data-reveal data-reveal-delay="0">
+            <article class="team-card" data-tilt data-shimmer>
+              <span class="team-card-glow" aria-hidden="true"></span>
+              <span class="shimmer-ring" aria-hidden="true"></span>
+              <div class="team-card-top">
+                <span class="team-index">01 // CORE</span>
+                <span class="team-status"><span class="status-pulse" aria-hidden="true"></span>SHIPPING</span>
+              </div>
+              <div class="team-avatar" aria-hidden="true">
+                <span class="team-avatar-ring"></span>
+                <span class="team-avatar-core">S</span>
+              </div>
+              <h3 class="team-name">Suvadeep</h3>
+              <span class="team-badge">CORE BUILDER</span>
+              <p class="team-bio">Co-creator of Spendbook, shaping how every rupee gets logged, filtered, and understood.</p>
+              <div class="team-meta"><span>SPENDBOOK // 2026</span><span aria-hidden="true">→</span></div>
+            </article>
+          </div>
+
+          <div class="team-card-wrap" data-reveal data-reveal-delay="110">
+            <article class="team-card" data-tilt data-shimmer>
+              <span class="team-card-glow" aria-hidden="true"></span>
+              <span class="shimmer-ring" aria-hidden="true"></span>
+              <div class="team-card-top">
+                <span class="team-index">02 // CORE</span>
+                <span class="team-status"><span class="status-pulse" aria-hidden="true"></span>SHIPPING</span>
+              </div>
+              <div class="team-avatar" aria-hidden="true">
+                <span class="team-avatar-ring"></span>
+                <span class="team-avatar-core">T</span>
+              </div>
+              <h3 class="team-name">Tushar</h3>
+              <span class="team-badge">CORE BUILDER</span>
+              <p class="team-bio">Co-creator of Spendbook, turning the ledger into a fast, luminous daily money tool.</p>
+              <div class="team-meta"><span>SPENDBOOK // 2026</span><span aria-hidden="true">→</span></div>
+            </article>
+          </div>
+
+          <div class="team-card-wrap" data-reveal data-reveal-delay="200">
+            <article class="team-card" data-tilt data-shimmer>
+              <span class="team-card-glow" aria-hidden="true"></span>
+              <span class="shimmer-ring" aria-hidden="true"></span>
+              <div class="team-card-top">
+                <span class="team-index">03 // CORE</span>
+                <span class="team-status"><span class="status-pulse" aria-hidden="true"></span>SHIPPING</span>
+              </div>
+              <div class="team-avatar" aria-hidden="true">
+                <span class="team-avatar-ring"></span>
+                <span class="team-avatar-core">U</span>
+              </div>
+              <h3 class="team-name">Utsab</h3>
+              <span class="team-badge">CORE BUILDER</span>
+              <p class="team-bio">Co-creator of Spendbook, pushing every release toward sharper insight and smoother flow.</p>
+              <div class="team-meta"><span>SPENDBOOK // 2026</span><span aria-hidden="true">→</span></div>
+            </article>
           </div>
         </div>
       </div>
@@ -653,7 +756,7 @@
                 <path d="M4 7L7.6 3.5H20L16.4 7H4Z" fill="#9945ff"/>
               </svg>
             </span>
-            <span class="brand-name">Stillbook</span>
+            <span class="brand-name">Spendbook</span>
           </a>
           <p class="footer-tagline">Luminous dark-mode expense ledger with integer paise precision.</p>
         </div>
@@ -664,6 +767,7 @@
           <a href="#terminal">Ledger Terminal</a>
           <a href="#breakdown">Category Allocation</a>
           <a href="#tools">Control Tools</a>
+          <a href="#team">Core Team</a>
         </div>
 
         <div class="footer-col">
@@ -683,7 +787,7 @@
         <div class="footer-col footer-col-wide">
           <h3 class="footer-label">RUNTIME &amp; PRIVACY</h3>
           <p class="footer-note-text">
-            Stillbook syncs with Flask and SQLite when served from <code>/stillbook</code>. On GitHub Pages, the Flask backend is not running, so this static showcase persists seamlessly to browser <code>localStorage</code> with zero external tracking.
+            Spendbook syncs with Flask and SQLite when served by the Flask app. On GitHub Pages, the Flask backend is not running, so this static showcase persists seamlessly to browser <code>localStorage</code> with zero external tracking.
           </p>
           <p class="notice-banner">
             STATIC SHOWCASE // On GitHub Pages the backend server is not running — transactions save privately in your browser storage.
@@ -692,63 +796,51 @@
       </div>
 
       <div class="footer-legal">
-        <span>© 2026 Stillbook Expense Ledger</span>
+        <span>© 2026 Spendbook Expense Ledger</span>
         <span class="footer-mono-meta">INR PAISE PRECISION · LOCALSTORAGE + FLASK API</span>
       </div>
     </div>
 
-    <!-- Oversized Bottom-Clipped Multi-Line SVG Contour Word Sculpture -->
+    <!-- Oversized Bottom-Clipped SVG Contour Word Sculpture -->
     <div class="contour-sculpture" aria-hidden="true">
       <div class="contour-fade"></div>
-      <svg class="contour-svg" viewBox="0 0 1600 455" preserveAspectRatio="xMidYMin slice" fill="none">
-        <g class="contour-group" font-family="Inter, Helvetica, Arial, sans-serif" font-weight="700" letter-spacing="0.02em" text-anchor="middle">
-          <g transform="translate(-55, -44)" stroke="rgba(153, 69, 255, 0.12)" stroke-width="1.2">
-            <text x="800" y="232" font-size="258">EXPENSE</text>
-            <text x="800" y="446" font-size="258">LEDGER</text>
+      <svg class="contour-svg" viewBox="0 0 1600 320" preserveAspectRatio="xMidYMin slice" fill="none">
+        <g class="contour-group" font-family="Inter, Helvetica, Arial, sans-serif" font-weight="700" letter-spacing="-0.02em" text-anchor="middle">
+          <g transform="translate(-55, -33)" stroke="rgba(153, 69, 255, 0.12)" stroke-width="1.2">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
           </g>
-          <g transform="translate(-45, -36)" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1">
-            <text x="800" y="232" font-size="258">EXPENSE</text>
-            <text x="800" y="446" font-size="258">LEDGER</text>
+          <g transform="translate(-45, -27)" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
           </g>
-          <g transform="translate(-35, -28)" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1">
-            <text x="800" y="232" font-size="258">EXPENSE</text>
-            <text x="800" y="446" font-size="258">LEDGER</text>
+          <g transform="translate(-35, -21)" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
           </g>
-          <g transform="translate(-25, -20)" stroke="rgba(20, 241, 149, 0.10)" stroke-width="1.1">
-            <text x="800" y="232" font-size="258">EXPENSE</text>
-            <text x="800" y="446" font-size="258">LEDGER</text>
+          <g transform="translate(-25, -15)" stroke="rgba(20, 241, 149, 0.10)" stroke-width="1.1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
           </g>
-          <g transform="translate(-15, -12)" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1">
-            <text x="800" y="232" font-size="258">EXPENSE</text>
-            <text x="800" y="446" font-size="258">LEDGER</text>
+          <g transform="translate(-15, -9)" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
           </g>
-          <g transform="translate(-5, -4)" stroke="rgba(255, 255, 255, 0.09)" stroke-width="1">
-            <text x="800" y="232" font-size="258">EXPENSE</text>
-            <text x="800" y="446" font-size="258">LEDGER</text>
+          <g transform="translate(-5, -3)" stroke="rgba(255, 255, 255, 0.09)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
           </g>
-          <g transform="translate(5, 4)" stroke="rgba(153, 69, 255, 0.12)" stroke-width="1.15">
-            <text x="800" y="232" font-size="258">EXPENSE</text>
-            <text x="800" y="446" font-size="258">LEDGER</text>
+          <g transform="translate(5, 3)" stroke="rgba(153, 69, 255, 0.12)" stroke-width="1.15">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
           </g>
-          <g transform="translate(15, 12)" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1">
-            <text x="800" y="232" font-size="258">EXPENSE</text>
-            <text x="800" y="446" font-size="258">LEDGER</text>
+          <g transform="translate(15, 9)" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
           </g>
-          <g transform="translate(25, 20)" stroke="rgba(255, 255, 255, 0.09)" stroke-width="1">
-            <text x="800" y="232" font-size="258">EXPENSE</text>
-            <text x="800" y="446" font-size="258">LEDGER</text>
+          <g transform="translate(25, 15)" stroke="rgba(255, 255, 255, 0.09)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
           </g>
-          <g transform="translate(35, 28)" stroke="rgba(20, 241, 149, 0.12)" stroke-width="1.15">
-            <text x="800" y="232" font-size="258">EXPENSE</text>
-            <text x="800" y="446" font-size="258">LEDGER</text>
+          <g transform="translate(35, 21)" stroke="rgba(20, 241, 149, 0.12)" stroke-width="1.15">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
           </g>
-          <g transform="translate(45, 36)" stroke="rgba(255, 255, 255, 0.10)" stroke-width="1">
-            <text x="800" y="232" font-size="258">EXPENSE</text>
-            <text x="800" y="446" font-size="258">LEDGER</text>
+          <g transform="translate(45, 27)" stroke="rgba(255, 255, 255, 0.10)" stroke-width="1">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
           </g>
-          <g transform="translate(55, 44)" stroke="rgba(255, 255, 255, 0.12)" stroke-width="1.2">
-            <text x="800" y="232" font-size="258">EXPENSE</text>
-            <text x="800" y="446" font-size="258">LEDGER</text>
+          <g transform="translate(55, 33)" stroke="rgba(255, 255, 255, 0.12)" stroke-width="1.2">
+            <text x="800" y="236" font-size="226">SPENDBOOK</text>
           </g>
         </g>
       </svg>

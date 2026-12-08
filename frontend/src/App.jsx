@@ -114,18 +114,54 @@ const emptyExpenseForm = {
 };
 
 const CONTOUR_OFFSETS = [
-  { x: -55, y: -44, stroke: 'rgba(153, 69, 255, 0.12)', width: 1.2 },
-  { x: -45, y: -36, stroke: 'rgba(255, 255, 255, 0.08)', width: 1 },
-  { x: -35, y: -28, stroke: 'rgba(255, 255, 255, 0.08)', width: 1 },
-  { x: -25, y: -20, stroke: 'rgba(20, 241, 149, 0.10)', width: 1.1 },
-  { x: -15, y: -12, stroke: 'rgba(255, 255, 255, 0.08)', width: 1 },
-  { x: -5, y: -4, stroke: 'rgba(255, 255, 255, 0.09)', width: 1 },
-  { x: 5, y: 4, stroke: 'rgba(153, 69, 255, 0.12)', width: 1.15 },
-  { x: 15, y: 12, stroke: 'rgba(255, 255, 255, 0.08)', width: 1 },
-  { x: 25, y: 20, stroke: 'rgba(255, 255, 255, 0.09)', width: 1 },
-  { x: 35, y: 28, stroke: 'rgba(20, 241, 149, 0.12)', width: 1.15 },
-  { x: 45, y: 36, stroke: 'rgba(255, 255, 255, 0.10)', width: 1 },
-  { x: 55, y: 44, stroke: 'rgba(255, 255, 255, 0.12)', width: 1.2 },
+  { x: -55, y: -33, stroke: 'rgba(153, 69, 255, 0.12)', width: 1.2 },
+  { x: -45, y: -27, stroke: 'rgba(255, 255, 255, 0.08)', width: 1 },
+  { x: -35, y: -21, stroke: 'rgba(255, 255, 255, 0.08)', width: 1 },
+  { x: -25, y: -15, stroke: 'rgba(20, 241, 149, 0.10)', width: 1.1 },
+  { x: -15, y: -9, stroke: 'rgba(255, 255, 255, 0.08)', width: 1 },
+  { x: -5, y: -3, stroke: 'rgba(255, 255, 255, 0.09)', width: 1 },
+  { x: 5, y: 3, stroke: 'rgba(153, 69, 255, 0.12)', width: 1.15 },
+  { x: 15, y: 9, stroke: 'rgba(255, 255, 255, 0.08)', width: 1 },
+  { x: 25, y: 15, stroke: 'rgba(255, 255, 255, 0.09)', width: 1 },
+  { x: 35, y: 21, stroke: 'rgba(20, 241, 149, 0.12)', width: 1.15 },
+  { x: 45, y: 27, stroke: 'rgba(255, 255, 255, 0.10)', width: 1 },
+  { x: 55, y: 33, stroke: 'rgba(255, 255, 255, 0.12)', width: 1.2 },
+];
+
+const CORE_TEAM = [
+  {
+    index: '01 // CORE',
+    initial: 'S',
+    name: 'Suvadeep',
+    badge: 'CORE BUILDER',
+    bio: 'Co-creator of Spendbook, shaping how every rupee gets logged, filtered, and understood.',
+    delay: 0,
+  },
+  {
+    index: '02 // CORE',
+    initial: 'T',
+    name: 'Tushar',
+    badge: 'CORE BUILDER',
+    bio: 'Co-creator of Spendbook, turning the ledger into a fast, luminous daily money tool.',
+    delay: 110,
+  },
+  {
+    index: '03 // CORE',
+    initial: 'U',
+    name: 'Utsab',
+    badge: 'CORE BUILDER',
+    bio: 'Co-creator of Spendbook, pushing every release toward sharper insight and smoother flow.',
+    delay: 200,
+  },
+];
+
+const KINETIC_STREAKS = [
+  { y: '12%', w: '34vw', dur: '7.5s', delay: '-1.2s', peak: 0.55, violet: false },
+  { y: '24%', w: '46vw', dur: '10s', delay: '-6s', peak: 0.6, violet: true },
+  { y: '39%', w: '28vw', dur: '6.4s', delay: '-3.4s', peak: 0.45, violet: false },
+  { y: '55%', w: '40vw', dur: '8.8s', delay: '-0.6s', peak: 0.5, violet: true },
+  { y: '68%', w: '52vw', dur: '11.5s', delay: '-8s', peak: 0.58, violet: false },
+  { y: '83%', w: '30vw', dur: '7s', delay: '-4.6s', peak: 0.45, violet: true },
 ];
 
 function BrandGlyph() {
@@ -155,12 +191,14 @@ function App() {
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
+  const [pulseMetrics, setPulseMetrics] = useState(false);
 
   const progressBarRef = useRef(null);
   const orbVioletRef = useRef(null);
   const orbMintRef = useRef(null);
   const orbLavenderRef = useRef(null);
   const ambientRibbonRef = useRef(null);
+  const ambientStreaksRef = useRef(null);
   const ambientScanlinesRef = useRef(null);
   const heroStreaksRef = useRef(null);
   const heroRibbonRef = useRef(null);
@@ -194,40 +232,53 @@ function App() {
       if (reduced) return;
 
       if (orbVioletRef.current) {
-        const vx = -progress * 110;
-        const vy = progress * 145;
-        const vScale = 1 + Math.sin(progress * Math.PI) * 0.14;
+        const vx = -progress * 150;
+        const vy = progress * 190;
+        const vScale = 1 + Math.sin(progress * Math.PI) * 0.18;
         orbVioletRef.current.style.transform = `translate3d(${vx.toFixed(2)}px, ${vy.toFixed(2)}px, 0) scale(${vScale.toFixed(3)})`;
-        orbVioletRef.current.style.opacity = (0.86 - progress * 0.22).toFixed(3);
+        orbVioletRef.current.style.opacity = (0.92 - progress * 0.2).toFixed(3);
       }
       if (orbMintRef.current) {
-        const mx = progress * 140;
-        const my = -progress * 160;
-        const mScale = 0.94 + Math.sin(progress * Math.PI * 1.15) * 0.18;
+        const mx = progress * 185;
+        const my = -progress * 205;
+        const mScale = 0.94 + Math.sin(progress * Math.PI * 1.15) * 0.22;
         orbMintRef.current.style.transform = `translate3d(${mx.toFixed(2)}px, ${my.toFixed(2)}px, 0) scale(${mScale.toFixed(3)})`;
-        orbMintRef.current.style.opacity = (0.62 + Math.sin(progress * Math.PI) * 0.34).toFixed(3);
+        orbMintRef.current.style.opacity = (0.68 + Math.sin(progress * Math.PI) * 0.32).toFixed(3);
       }
       if (orbLavenderRef.current) {
-        const lx = Math.sin(progress * Math.PI * 2) * 70;
-        const ly = -progress * 90;
+        const lx = Math.sin(progress * Math.PI * 2) * 95;
+        const ly = -progress * 120;
         orbLavenderRef.current.style.transform = `translate3d(${lx.toFixed(2)}px, ${ly.toFixed(2)}px, 0)`;
       }
       if (ambientRibbonRef.current) {
-        const rx = -progress * 42;
-        const ry = -progress * 88;
-        const rot = (progress - 0.5) * 4.5;
+        const rx = -progress * 64;
+        const ry = -progress * 124;
+        const rot = (progress - 0.5) * 6.5;
         ambientRibbonRef.current.style.transform = `translate3d(${rx.toFixed(2)}px, ${ry.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
       }
+      if (ambientStreaksRef.current) {
+        ambientStreaksRef.current.style.transform = `translate3d(0, ${(-progress * 90).toFixed(2)}px, 0)`;
+      }
       if (ambientScanlinesRef.current) {
-        const sy = (scrollPos * 0.08) % 32;
+        const sy = (scrollPos * 0.1) % 32;
         ambientScanlinesRef.current.style.transform = `translate3d(0, ${(-sy).toFixed(2)}px, 0)`;
       }
-      if (scrollPos < 1100) {
+      const vh = window.innerHeight || 900;
+      document.querySelectorAll('[data-depth]').forEach((layer) => {
+        const depth = Number(layer.getAttribute('data-depth') || 0.1);
+        const parent = layer.parentElement;
+        if (!parent) return;
+        const rect = parent.getBoundingClientRect();
+        if (rect.bottom < -120 || rect.top > vh + 120) return;
+        const centerOffset = rect.top + rect.height * 0.5 - vh * 0.5;
+        layer.style.transform = `translate3d(0, ${(-centerOffset * depth).toFixed(2)}px, 0)`;
+      });
+      if (scrollPos < 1200) {
         if (heroStreaksRef.current) {
-          heroStreaksRef.current.style.transform = `translate3d(${(scrollPos * 0.05).toFixed(2)}px, ${(scrollPos * 0.16).toFixed(2)}px, 0)`;
+          heroStreaksRef.current.style.transform = `translate3d(${(scrollPos * 0.08).toFixed(2)}px, ${(scrollPos * 0.22).toFixed(2)}px, 0)`;
         }
         if (heroRibbonRef.current) {
-          heroRibbonRef.current.style.transform = `translate3d(${(-scrollPos * 0.04).toFixed(2)}px, ${(scrollPos * 0.11).toFixed(2)}px, 0)`;
+          heroRibbonRef.current.style.transform = `translate3d(${(-scrollPos * 0.06).toFixed(2)}px, ${(scrollPos * 0.16).toFixed(2)}px, 0)`;
         }
       }
     };
@@ -297,6 +348,72 @@ function App() {
     return () => observer.disconnect();
   }, [expenses]);
 
+  /* Magnetic CTA, 3D tilt team cards, and cursor shimmer borders */
+  useEffect(() => {
+    const reduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fine = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: fine)').matches
+      : true;
+    if (reduced || !fine) return undefined;
+
+    const cleanups = [];
+
+    document.querySelectorAll('[data-magnetic]').forEach((btn) => {
+      const onMove = (event) => {
+        const rect = btn.getBoundingClientRect();
+        const relX = ((event.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 16;
+        const relY = ((event.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 12;
+        btn.style.setProperty('--mx', `${relX.toFixed(1)}px`);
+        btn.style.setProperty('--my', `${relY.toFixed(1)}px`);
+      };
+      const onLeave = () => {
+        btn.style.setProperty('--mx', '0px');
+        btn.style.setProperty('--my', '0px');
+      };
+      btn.addEventListener('pointermove', onMove);
+      btn.addEventListener('pointerleave', onLeave);
+      cleanups.push(() => {
+        btn.removeEventListener('pointermove', onMove);
+        btn.removeEventListener('pointerleave', onLeave);
+      });
+    });
+
+    document.querySelectorAll('[data-tilt]').forEach((card) => {
+      const onMove = (event) => {
+        const rect = card.getBoundingClientRect();
+        const px = (event.clientX - rect.left) / Math.max(1, rect.width);
+        const py = (event.clientY - rect.top) / Math.max(1, rect.height);
+        card.style.setProperty('--rx', `${((0.5 - py) * 10).toFixed(2)}deg`);
+        card.style.setProperty('--ry', `${((px - 0.5) * 12).toFixed(2)}deg`);
+        card.style.setProperty('--gx', `${(px * 100).toFixed(1)}%`);
+        card.style.setProperty('--gy', `${(py * 100).toFixed(1)}%`);
+      };
+      const onLeave = () => {
+        card.style.setProperty('--rx', '0deg');
+        card.style.setProperty('--ry', '0deg');
+      };
+      card.addEventListener('pointermove', onMove);
+      card.addEventListener('pointerleave', onLeave);
+      cleanups.push(() => {
+        card.removeEventListener('pointermove', onMove);
+        card.removeEventListener('pointerleave', onLeave);
+      });
+    });
+
+    document.querySelectorAll('[data-shimmer]').forEach((card) => {
+      const onMove = (event) => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--sx', `${(event.clientX - rect.left).toFixed(1)}px`);
+        card.style.setProperty('--sy', `${(event.clientY - rect.top).toFixed(1)}px`);
+      };
+      card.addEventListener('pointermove', onMove);
+      cleanups.push(() => card.removeEventListener('pointermove', onMove));
+    });
+
+    return () => cleanups.forEach((fn) => fn());
+  }, []);
+
   const loadDashboard = useCallback(
     async (overrides = {}) => {
       const targetMonth = overrides.month ?? activeMonth;
@@ -324,6 +441,8 @@ function App() {
         setExpenses(Array.isArray(expensesData.items) ? expensesData.items : []);
         setCategoryChart(categoryData || { labels: [], values: [] });
         setHistoryChart(historyData || { labels: [], totals: [], budgets: [] });
+        setPulseMetrics(true);
+        window.setTimeout(() => setPulseMetrics(false), 420);
       } catch (error) {
         showError(error.message || 'Unable to reach backend API.');
       } finally {
@@ -593,7 +712,7 @@ function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `stillbook-expenses-${activeMonth}.csv`;
+    a.download = `spendbook-expenses-${activeMonth}.csv`;
     document.body.append(a);
     a.click();
     a.remove();
@@ -665,6 +784,21 @@ function App() {
             strokeLinecap="round"
           />
         </svg>
+        <div ref={ambientStreaksRef} className="ambient-layer ambient-streaks">
+          {KINETIC_STREAKS.map((streak, i) => (
+            <span
+              key={i}
+              className={`kinetic-streak ${streak.violet ? 'is-violet' : ''}`}
+              style={{
+                '--y': streak.y,
+                '--w': streak.w,
+                '--dur': streak.dur,
+                '--delay': streak.delay,
+                '--peak': streak.peak,
+              }}
+            />
+          ))}
+        </div>
         <div ref={ambientScanlinesRef} className="ambient-layer ambient-scanlines" />
         <div className="ambient-vignette" />
       </div>
@@ -674,7 +808,7 @@ function App() {
         <div className="nav-container">
           <a className="brand" href="#top">
             <BrandGlyph />
-            <span className="brand-name">Stillbook</span>
+            <span className="brand-name">Spendbook</span>
             <span className="brand-tag">EXPENSE LEDGER</span>
           </a>
 
@@ -683,6 +817,7 @@ function App() {
             <a className="nav-link" href="#terminal">Ledger</a>
             <a className="nav-link" href="#analytics">Analytics</a>
             <a className="nav-link" href="#tools">Tools</a>
+            <a className="nav-link" href="#team">Team</a>
           </nav>
 
           <div className="nav-controls">
@@ -725,6 +860,7 @@ function App() {
               <a className="mobile-link" href="#terminal" onClick={() => setMobileMenuOpen(false)}>Ledger</a>
               <a className="mobile-link" href="#analytics" onClick={() => setMobileMenuOpen(false)}>Analytics</a>
               <a className="mobile-link" href="#tools" onClick={() => setMobileMenuOpen(false)}>Tools</a>
+              <a className="mobile-link" href="#team" onClick={() => setMobileMenuOpen(false)}>Core Team</a>
             </div>
           </div>
         ) : null}
@@ -797,22 +933,25 @@ function App() {
 
           <div className="container hero-content">
             <div className="opening-copy">
-              <div className="hero-eyebrow">
+              <div className="hero-eyebrow hero-enter" style={{ '--i': 0 }}>
                 <span className="scan-dot" aria-hidden="true" />
-                <span>STILLBOOK // CONNECTED API LEDGER</span>
+                <span>SPENDBOOK // CONNECTED API LEDGER</span>
               </div>
 
               <h1 className="display-title">
-                <span className="w-med">Precision control</span>{' '}
-                <span className="w-light">over every rupee you spend.</span>
+                <span className="w-med hero-enter" style={{ '--i': 1 }}>Precision control</span>{' '}
+                <span className="w-light hero-enter" style={{ '--i': 2 }}>over every rupee you spend.</span>
               </h1>
 
-              <p className="hero-support">
+              <p className="hero-support hero-enter" style={{ '--i': 4 }}>
                 Real-time expense telemetry, ruled ledger streaming, and server-verified budgets synced straight from your API.
               </p>
 
-              <div className="hero-actions">
-                <button type="button" className="btn-primary" onClick={handleOpenNewExpense}>
+              <div className="hero-actions hero-enter" style={{ '--i': 5 }}>
+                <button type="button" className="btn-primary btn-magnetic" data-magnetic="" onClick={handleOpenNewExpense}>
+                  <span className="cta-glow" aria-hidden="true" />
+                  <span className="cta-ring" aria-hidden="true" />
+                  <span className="cta-ring cta-ring-delay" aria-hidden="true" />
                   <span>Record expense</span>
                   <span className="btn-circle" aria-hidden="true">→</span>
                 </button>
@@ -822,7 +961,7 @@ function App() {
               </div>
             </div>
 
-            <aside className="insight-pill-card" aria-label="Live budget insight">
+            <aside className="insight-pill-card hero-enter" style={{ '--i': 6 }} aria-label="Live budget insight">
               <div className="insight-artwork" aria-hidden="true">
                 <svg className="insight-ring" viewBox="0 0 120 120" fill="none">
                   <circle cx="60" cy="60" r="46" stroke="rgba(236,228,253,0.16)" strokeWidth="6" />
@@ -869,7 +1008,7 @@ function App() {
 
         {/* 4-COLUMN RULED METRIC MATRIX */}
         <section id="metrics" className="section-block proof-section">
-          <div className="speed-field" aria-hidden="true">
+          <div className="speed-field" data-depth="0.12" aria-hidden="true">
             <svg viewBox="0 0 1440 280" preserveAspectRatio="none" fill="none">
               <defs>
                 <filter id="reactSpeedBlur" x="-10%" y="-40%" width="120%" height="180%">
@@ -898,12 +1037,15 @@ function App() {
 
             <div className="proof-enclosure">
               <div className="proof-grid">
-                <article className="proof-cell" data-reveal="" data-reveal-delay="0">
+                <article className="proof-cell" data-reveal="" data-reveal-delay="0" data-shimmer="">
+                  <span className="shimmer-ring" aria-hidden="true" />
                   <div className="proof-cell-top">
                     <span className="proof-code">01 // BALANCE</span>
                   </div>
                   <div>
-                    <p className="proof-value">{formatCompactCurrency(remaining)}</p>
+                    <p className={`proof-value roll-number ${pulseMetrics ? 'is-pulsing' : ''}`}>
+                      {formatCompactCurrency(remaining)}
+                    </p>
                     <p className="proof-label">Total Balance</p>
                     <p className="proof-sub">
                       {budgetValue > 0 ? `Safe runway: ${formatter.format(safeDaily)}/day` : 'Set a monthly budget'}
@@ -911,18 +1053,22 @@ function App() {
                   </div>
                 </article>
 
-                <article className="proof-cell" data-reveal="" data-reveal-delay="60">
+                <article className="proof-cell" data-reveal="" data-reveal-delay="60" data-shimmer="">
+                  <span className="shimmer-ring" aria-hidden="true" />
                   <div className="proof-cell-top">
                     <span className="proof-code">02 // OUTFLOW</span>
                   </div>
                   <div>
-                    <p className="proof-value">{formatCompactCurrency(totalSpent)}</p>
+                    <p className={`proof-value roll-number ${pulseMetrics ? 'is-pulsing' : ''}`}>
+                      {formatCompactCurrency(totalSpent)}
+                    </p>
                     <p className="proof-label">Monthly Spend</p>
                     <p className="proof-sub">{summary?.expense_count ?? 0} transactions logged</p>
                   </div>
                 </article>
 
-                <article className="proof-cell" data-reveal="" data-reveal-delay="120">
+                <article className="proof-cell" data-reveal="" data-reveal-delay="120" data-shimmer="">
+                  <span className="shimmer-ring" aria-hidden="true" />
                   <div className="proof-cell-top">
                     <span className="proof-code">03 // RETENTION</span>
                     <span className="state-chip" data-state={budgetState}>
@@ -930,13 +1076,16 @@ function App() {
                     </span>
                   </div>
                   <div>
-                    <p className="proof-value">{budgetValue > 0 ? `${savingsRate.toFixed(1)}%` : '—'}</p>
+                    <p className={`proof-value roll-number ${pulseMetrics ? 'is-pulsing' : ''}`}>
+                      {budgetValue > 0 ? `${savingsRate.toFixed(1)}%` : '—'}
+                    </p>
                     <p className="proof-label">Savings Rate</p>
                     <p className="proof-sub">Budget cap: {formatter.format(budgetValue)}</p>
                   </div>
                 </article>
 
-                <article className="proof-cell" data-reveal="" data-reveal-delay="180">
+                <article className="proof-cell" data-reveal="" data-reveal-delay="180" data-shimmer="">
+                  <span className="shimmer-ring" aria-hidden="true" />
                   <div className="proof-cell-top">
                     <span className="proof-code">04 // DOMINANT</span>
                   </div>
@@ -1268,7 +1417,7 @@ function App() {
         <section id="tools" className="section-block tools-section">
           <div className="container">
             <div className="tools-stage">
-              <div className="tools-glow" aria-hidden="true">
+              <div className="tools-glow" data-depth="0.1" aria-hidden="true">
                 <span className="tools-orb tools-orb-violet" />
                 <span className="tools-orb tools-orb-mint" />
                 <div className="tools-wireframe" />
@@ -1290,8 +1439,10 @@ function App() {
                   className="action-tile"
                   data-reveal=""
                   data-reveal-delay="0"
+                  data-shimmer=""
                   onClick={() => setBudgetModalOpen(true)}
                 >
+                  <span className="shimmer-ring" aria-hidden="true" />
                   <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
                     <rect x="6" y="8" width="28" height="24" rx="4" stroke="#ffffff" strokeWidth="1.6" />
                     <path d="M6 15H34" stroke="#ffffff" strokeWidth="1.6" />
@@ -1304,7 +1455,8 @@ function App() {
                   <span className="action-tile-meta">OPEN PLANNER ↗</span>
                 </button>
 
-                <a className="action-tile" href="#analytics" data-reveal="" data-reveal-delay="75">
+                <a className="action-tile" href="#analytics" data-reveal="" data-reveal-delay="75" data-shimmer="">
+                  <span className="shimmer-ring" aria-hidden="true" />
                   <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
                     <circle cx="20" cy="20" r="13" stroke="#ffffff" strokeWidth="1.6" />
                     <path d="M20 7V20L30 26" stroke="#9945ff" strokeWidth="1.8" strokeLinecap="round" />
@@ -1322,8 +1474,10 @@ function App() {
                   className="action-tile"
                   data-reveal=""
                   data-reveal-delay="150"
+                  data-shimmer=""
                   onClick={handleExportCsv}
                 >
+                  <span className="shimmer-ring" aria-hidden="true" />
                   <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
                     <path
                       d="M20 7V24M20 24L13.5 17.5M20 24L26.5 17.5"
@@ -1349,6 +1503,61 @@ function App() {
             </div>
           </div>
         </section>
+
+        {/* BUILT BY / CORE TEAM */}
+        <section id="team" className="section-block team-section">
+          <div className="team-glow" data-depth="0.14" aria-hidden="true">
+            <span className="team-orb team-orb-violet" />
+            <span className="team-orb team-orb-mint" />
+          </div>
+
+          <div className="container">
+            <div className="section-head team-head" data-reveal="">
+              <div>
+                <p className="mono-kicker team-kicker">
+                  <span className="scan-dot" aria-hidden="true" />
+                  BUILT BY // CORE TEAM
+                </p>
+                <h2 className="section-title">
+                  <span className="w-med">Three builders.</span>{' '}
+                  <span className="w-light">One relentless ledger.</span>
+                </h2>
+              </div>
+              <p className="team-support">
+                Spendbook is designed, engineered, and shipped by a three-person core team building faster, more honest money tools.
+              </p>
+            </div>
+
+            <div className="team-grid">
+              {CORE_TEAM.map((member) => (
+                <div className="team-card-wrap" key={member.name} data-reveal="" data-reveal-delay={member.delay}>
+                  <article className="team-card" data-tilt="" data-shimmer="">
+                    <span className="team-card-glow" aria-hidden="true" />
+                    <span className="shimmer-ring" aria-hidden="true" />
+                    <div className="team-card-top">
+                      <span className="team-index">{member.index}</span>
+                      <span className="team-status">
+                        <span className="status-pulse" aria-hidden="true" />
+                        SHIPPING
+                      </span>
+                    </div>
+                    <div className="team-avatar" aria-hidden="true">
+                      <span className="team-avatar-ring" />
+                      <span className="team-avatar-core">{member.initial}</span>
+                    </div>
+                    <h3 className="team-name">{member.name}</h3>
+                    <span className="team-badge">{member.badge}</span>
+                    <p className="team-bio">{member.bio}</p>
+                    <div className="team-meta">
+                      <span>SPENDBOOK // 2026</span>
+                      <span aria-hidden="true">→</span>
+                    </div>
+                  </article>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
       </main>
 
       {/* MONUMENTAL CONTOUR FOOTER */}
@@ -1358,7 +1567,7 @@ function App() {
             <div className="footer-col">
               <a className="brand" href="#top">
                 <BrandGlyph />
-                <span className="brand-name">Stillbook</span>
+                <span className="brand-name">Spendbook</span>
               </a>
               <p className="footer-tagline">Luminous dark-mode expense ledger connected to your live API.</p>
             </div>
@@ -1368,6 +1577,7 @@ function App() {
               <a href="#terminal">Ledger Terminal</a>
               <a href="#analytics">Analytics</a>
               <a href="#tools">Control Tools</a>
+              <a href="#team">Core Team</a>
             </div>
             <div className="footer-col">
               <h3 className="footer-label">ACTIONS</h3>
@@ -1389,18 +1599,18 @@ function App() {
           </div>
 
           <div className="footer-legal">
-            <span>© 2026 Stillbook Expense Ledger</span>
+            <span>© 2026 Spendbook Expense Ledger</span>
             <span className="footer-mono-meta">LUMINOUS MARKET MACHINERY · REACT + VITE</span>
           </div>
         </div>
 
         <div className="contour-sculpture" aria-hidden="true">
           <div className="contour-fade" />
-          <svg className="contour-svg" viewBox="0 0 1600 455" preserveAspectRatio="xMidYMin slice" fill="none">
+          <svg className="contour-svg" viewBox="0 0 1600 320" preserveAspectRatio="xMidYMin slice" fill="none">
             <g
               fontFamily="Inter, Helvetica, Arial, sans-serif"
               fontWeight="700"
-              letterSpacing="0.02em"
+              letterSpacing="-0.02em"
               textAnchor="middle"
             >
               {CONTOUR_OFFSETS.map((layer, index) => (
@@ -1410,8 +1620,7 @@ function App() {
                   stroke={layer.stroke}
                   strokeWidth={layer.width}
                 >
-                  <text x="800" y="232" fontSize="258">EXPENSE</text>
-                  <text x="800" y="446" fontSize="258">LEDGER</text>
+                  <text x="800" y="236" fontSize="226">SPENDBOOK</text>
                 </g>
               ))}
             </g>
