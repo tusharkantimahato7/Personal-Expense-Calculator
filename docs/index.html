@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Personal Expense Calculator — Project Showcase</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <div class="container hero-inner">
+        <div class="brand-row">
+          <div class="brand-mark" aria-hidden="true">₹</div>
+          <div>
+            <p class="eyebrow">Personal Finance Web Application</p>
+            <h1>Personal Expense Calculator</h1>
+          </div>
+        </div>
+        <p class="lead">
+          A monthly budget and expense tracking web app built with
+          <strong>Python Flask</strong>, <strong>SQLite</strong> (exact integer-paise
+          accounting), <strong>HTML/CSS/JavaScript</strong>, and <strong>Chart.js</strong>.
+        </p>
+        <div class="cta-row">
+          <a
+            class="btn btn-primary"
+            href="https://github.com/tusharkantimahato7/Personal-Expense-Calculator"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            View Repository on GitHub
+          </a>
+          <a class="btn btn-secondary" href="#run-locally">Run Locally</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <section class="notice-banner" role="note" aria-label="Static hosting limitation">
+        <h2>Static Showcase Notice (GitHub Pages)</h2>
+        <p>
+          This page is hosted on <strong>GitHub Pages</strong>, which serves static files only.
+          The <strong>Flask backend API</strong> and <strong>SQLite database</strong> are
+          <strong>not running</strong> on this URL, so live expense creation, editing, deletion,
+          login, and database-backed charts require running the Flask app locally or deploying it
+          to a Python backend host.
+        </p>
+      </section>
+
+      <section class="panel" id="features">
+        <h2>Application Capabilities (When Running with Flask)</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>Exact Integer-Paise Money Storage</h3>
+            <p>
+              Validates currency with Python <code>Decimal</code> (half-up rounding, max 2
+              decimals) and stores amounts as SQLite <code>INTEGER</code> paise to eliminate
+              floating-point rounding drift.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Expense &amp; Budget Management</h3>
+            <p>
+              Full CRUD for categorized expenses, monthly budget targets, warning-state thresholds
+              (Healthy, Warning &ge;80%, Critical &ge;100%), and reusable date-range/category/search
+              filtering.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Interactive Analytics</h3>
+            <p>
+              Server-calculated monthly summary cards, category breakdown doughnut chart, and
+              6-month spending vs. budget trend chart powered by Chart.js.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Production Hardening</h3>
+            <p>
+              DOM-safe rendering (no <code>innerHTML</code>), strict input/date validation,
+              single-owner environment-based login, CSRF protection, rate limiting, and atomic
+              SQLite backup support.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" id="architecture">
+        <h2>Architecture Overview</h2>
+        <div class="stack-list">
+          <div>
+            <strong>Backend:</strong> Python Flask (<code>app.py</code>, <code>wsgi.py</code>)
+          </div>
+          <div>
+            <strong>Database:</strong> SQLite (<code>instance/expenses.db</code>, schema
+            <code>PRAGMA user_version = 1</code>)
+          </div>
+          <div>
+            <strong>Frontend:</strong> Semantic HTML5 (<code>templates/index.html</code>), CSS3
+            (<code>static/css/style.css</code>), Vanilla JS (<code>static/js/dashboard.js</code>)
+          </div>
+          <div>
+            <strong>Charts:</strong> Chart.js 4 (category doughnut &amp; monthly history line)
+          </div>
+          <div>
+            <strong>Testing:</strong> Automated <code>pytest</code> suite with isolated temporary
+            SQLite databases
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="run-locally">
+        <h2>Run the Full Application Locally</h2>
+        <pre><code>git clone https://github.com/tusharkantimahato7/Personal-Expense-Calculator.git
+cd Personal-Expense-Calculator
+python -m pip install -r requirements-dev.txt
+python -m pytest -o addopts="" -v
+python app.py</code></pre>
+        <p class="muted">
+          Then open the local URL printed by Flask in your browser to use the full interactive
+          calculator backed by SQLite.
+        </p>
+      </section>
+
+      <section class="panel" id="roadmap">
+        <h2>Future Deployment Roadmap</h2>
+        <p class="muted">These are planned future phases, not completed deployments.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Platform</th>
+                <th>Planned Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>GitHub Pages</td>
+                <td>Initial static showcase</td>
+              </tr>
+              <tr>
+                <td>Vercel</td>
+                <td>Frontend hosting</td>
+              </tr>
+              <tr>
+                <td>Netlify</td>
+                <td>Alternative frontend hosting</td>
+              </tr>
+              <tr>
+                <td>Render</td>
+                <td>Flask backend hosting</td>
+              </tr>
+              <tr>
+                <td>PythonAnywhere</td>
+                <td>Alternative Flask hosting</td>
+              </tr>
+              <tr>
+                <td>Persistent storage</td>
+                <td>Production database persistence</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container">
+        <p>Personal Expense Calculator &middot; Static showcase published via GitHub Pages</p>
+      </div>
+    </footer>
+  </body>
+</html>
