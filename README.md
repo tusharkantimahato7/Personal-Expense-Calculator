@@ -1,8 +1,12 @@
+<a id="top"></a>
+
 <div align="center">
 
-# Spendbook
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0d0c11,50:9945ff,100:14f195&height=210&section=header&text=Spendbook&fontSize=58&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=Personal%20Expense%20Calculator%20%26%20Ledger&descAlignY=62&descSize=18" width="100%" alt="Spendbook — Personal Expense Calculator & Ledger" />
 
-*Precision control over every rupee you spend — a luminous personal expense ledger with real-time behavioral telemetry.*
+<a href="https://tusharkantimahato7.github.io/Personal-Expense-Calculator/">
+  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=500&size=18&duration=3000&pause=1200&color=14F195&center=true&vCenter=true&width=760&lines=Precision+control+over+every+rupee+you+spend.;Canvas+2D+Combo+Chart+%2B+8-Emotion+Stickman+Telemetry;Fresh-Every-Click+Smart+Budget+Planner+(INR);Self-Contained+Local+Vault+%2B+Hardened+Flask+%26+SQLite" alt="Spendbook Live Highlights" />
+</a>
 
 <p>
   <a href="https://tusharkantimahato7.github.io/Personal-Expense-Calculator/">
@@ -19,9 +23,9 @@
   </a>
 </p>
 
-**[Launch Live Spendbook Showcase → `tusharkantimahato7.github.io/Personal-Expense-Calculator`](https://tusharkantimahato7.github.io/Personal-Expense-Calculator/)**
+**[Launch Live Showcase → `https://tusharkantimahato7.github.io/Personal-Expense-Calculator/`](https://tusharkantimahato7.github.io/Personal-Expense-Calculator/)**
 
-[Dual-Mode Architecture](#dual-mode-architecture) · [Signature Features](#signature-features) · [Repository Map](#repository-map) · [Quick Start](#quick-start) · [Core Builders](#core-builders)
+[Dual-Mode Architecture](#dual-mode-architecture) · [Signature Highlights](#signature-highlights) · [Repository Map](#repository-map) · [Quick Start](#quick-start) · [Core Builders](#core-builders)
 
 </div>
 
@@ -29,23 +33,24 @@
 
 ## Dual-Mode Architecture
 
-Spendbook is engineered to work both as an instant zero-install web showcase and as a private, authenticated full-stack finance server:
+Spendbook ships in two seamlessly synchronized modes — an instant browser-native showcase on GitHub Pages and a hardened local Flask + SQLite server:
 
-| Dimension | 🌐 Live Static Vault (`docs/` on GitHub Pages) | ⚙️ Full-Stack Local Server (`app.py` + SQLite) |
-| :--- | :--- | :--- |
-| **Launch Path** | [tusharkantimahato7.github.io/Personal-Expense-Calculator](https://tusharkantimahato7.github.io/Personal-Expense-Calculator/) | `python app.py` → `http://127.0.0.1:5000` (and `/stillbook/`) |
-| **Persistence** | 100% browser-local `localStorage` (zero server required) | SQLite database (`instance/expenses.db`) stored in exact integer paise |
-| **Core Capabilities** | Live INR (`₹`) runway tracking, interactive Canvas 2D combo chart, 8-emotion stickman telemetry, White/Black theme switch, CSV/JSON export | Hardened Werkzeug password auth, CSRF-protected JSON API, environment-based secrets, online SQLite backups, 47 automated `pytest` checks |
-| **Frontend Runtime** | Self-contained HTML5 / CSS3 / Vanilla JS / Canvas 2D / GSAP | Served by Flask (`templates/` + `static/`, `/stillbook/`) plus optional React 18 + Vite SPA (`frontend/`) |
+| 🌐 Live Static Vault (`docs/` on GitHub Pages) | ⚙️ Full-Stack Local Server (`app.py` + SQLite) |
+| :--- | :--- |
+| **Instant Access:** Opens directly at [tusharkantimahato7.github.io/Personal-Expense-Calculator](https://tusharkantimahato7.github.io/Personal-Expense-Calculator/) with zero setup | **Local Server:** Runs via `python app.py` at `http://127.0.0.1:5000` (and `/stillbook/`) |
+| **Client-Side Vault:** 100% browser-local `localStorage` persistence with one-click CSV/JSON export | **SQLite Precision:** Persists to `instance/expenses.db` using exact integer-paise arithmetic |
+| **Interactive Telemetry:** Live INR (`₹`) runway, fresh-every-click budget planner, Canvas 2D combo chart, frequency & 8-emotion stickman, White/Black theme switch | **Hardened Security:** Optional Werkzeug password auth (`APP_PASSWORD_HASH`), CSRF-protected REST API, online DB backups, and 47 automated `pytest` tests |
+| **Zero-Build Frontend:** Self-contained HTML5, CSS3, Vanilla JS, Canvas 2D, and GSAP (`docs/`) | **Modular Stack:** Flask (`templates/` & `static/`) plus mirrored React 18 + Vite SPA (`frontend/`) |
 
 ---
 
-## Signature Features
+## Signature Highlights
 
-- **INR (`₹`) Budget Runway & Ledger** — Real-time balance, monthly spend caps, dynamic utilization thresholds, instant keyword search and category filtering, inline row management, and clean CSV/JSON data portability.
-- **Combo Chart & 8-Emotion Stickman Telemetry** — High-DPI Canvas 2D bar-and-cumulative-trend chart paired side-by-side with a live oscillating frequency waveform and an emotion-reactive stickman (**Happiness**, **Surprise**, **Anxiety**, **Anger**, **Fear**, **Disgust**, **Guilt & Shame**, **Sadness**) driven by your live spending-to-budget ratio.
-- **Editorial Typography & Cross-Platform Motion** — Pairs `Plus Jakarta Sans`, italic `Instrument Serif` (mint `#14f195` to violet `#9945ff` gradient), and `JetBrains Mono` (`tabular-nums`) with a 60fps text-scramble hero decode, White/Black theme toggle, and `100dvh` GPU-composited animations tuned for Android, iOS Safari, and Desktop Web.
-- **Hardened Local Security** — Strict `.gitignore` isolation blocking `*.db`, `*.sqlite`, `*.sqlite3`, `*.bak`, `.env`, and `instance/`, safe `.env.example` secret templates, CSRF-verified write endpoints, and automated auth/precision regression tests in `tests/`.
+- **INR (`₹`) Expense Ledger & Budget Runway** — Real-time total balance, monthly spend caps, dynamic runway utilization thresholds, instant keyword search & category filters (`Food`, `Bills`, `Travel`, `Tech`, `Other`), inline management, and CSV/JSON export.
+- **Fresh-Every-Click Smart Budget Planner** — Enter your **Total Monthly Budget** and **Target Monthly Spend**, then click **Generate Fresh Spend Plan** to populate randomized realistic Indian merchants across categories with natural `±15%` variance, live `en-IN` timestamps, and a `Replace Previous` / `Mode: Append` switch.
+- **Combo Chart + 8-Emotion Stickman Telemetry** — High-DPI Canvas 2D bar-and-cumulative-trend chart paired side-by-side with a live 60fps oscillating frequency meter and an emotion-reactive stickman (**Happiness**, **Surprise**, **Anxiety**, **Anger**, **Fear**, **Disgust**, **Guilt & Shame**, **Sadness**) driven by your live spend-to-budget ratio.
+- **Editorial Typography, Motion & White/Black Theme** — Combines `Plus Jakarta Sans`, italic `Instrument Serif` (`#14f195 → #9945ff`), and `JetBrains Mono` (`tabular-nums`) with a 60fps hero scramble decode, 7-second kinetic intro, persistent White/Black theme switch, and `100dvh` GPU-composited animations tuned for Android, iOS Safari, and Desktop Web.
+- **Hardened Local Security** — Strict `.gitignore` isolation excluding `*.db`, `*.sqlite`, `*.sqlite3`, `*.bak`, `.env`, and `instance/`, safe `.env.example` defaults, CSRF write protection, and full `pytest` coverage in `tests/`.
 
 ---
 
@@ -53,17 +58,19 @@ Spendbook is engineered to work both as an instant zero-install web showcase and
 
 ```text
 Personal-Expense-Calculator/
-├── .github/workflows/pages.yml   # Automated GitHub Pages build & deploy from docs/
-├── docs/                         # Zero-build static Spendbook showcase (index.html, style.css, app.js)
-├── frontend/                     # Mirrored React 18 + Vite SPA (Combo, Stickman, Scramble Hero, Theme Toggle)
-├── templates/ & static/          # Flask server-rendered dashboard and login views
-├── scripts/                      # Online SQLite backup, paise migration, and deploy-filter utilities
-├── tests/                        # 47 automated pytest tests (API contracts, precision, auth, DB isolation)
-├── app.py                        # Hardened Flask application & REST API (default port 5000)
+├── .github/workflows/pages.yml   # Automated GitHub Pages deployment from docs/
+├── docs/                         # Live static Spendbook showcase (index.html, style.css, app.js)
+├── frontend/                     # Mirrored React 18 + Vite SPA (Combo, Stickman, Hero Scramble, Theme)
+├── backend/                      # Optional Node.js / Express API mirror & tests
+├── templates/ & static/          # Flask server-rendered views and assets
+├── scripts/                      # Online SQLite backup, paise migration, and deploy utilities
+├── tests/                        # 47 automated pytest tests (API contracts, precision, auth, isolation)
+├── app.py                        # Hardened Flask server & REST API (default 127.0.0.1:5000)
 ├── wsgi.py                       # Production WSGI entrypoint (Gunicorn / PythonAnywhere)
-├── requirements.txt              # Production Python dependencies (Flask, python-dotenv, gunicorn)
-├── requirements-dev.txt          # Development & testing dependencies (pytest, pip-audit)
+├── requirements.txt              # Runtime dependencies (Flask>=3.0, python-dotenv, gunicorn on Unix)
+├── requirements-dev.txt          # Dev & test dependencies (pytest, pip-audit)
 ├── .env.example                  # Safe environment variable template
+├── DEPLOYMENT.md                 # Hosting, WSGI, and SQLite backup guide
 └── LICENSE                       # MIT License
 ```
 
@@ -71,7 +78,7 @@ Personal-Expense-Calculator/
 
 ## Quick Start
 
-Run the full-stack Flask + SQLite server locally in under two minutes:
+Run the full-stack Flask + SQLite app locally in four steps:
 
 ### 1. Clone & Create a Virtual Environment
 
@@ -80,7 +87,7 @@ git clone https://github.com/tusharkantimahato7/Personal-Expense-Calculator.git
 cd Personal-Expense-Calculator
 ```
 
-**Windows (CMD / PowerShell):**
+**Windows (PowerShell / CMD):**
 ```powershell
 python -m venv venv
 venv\Scripts\activate
@@ -94,18 +101,24 @@ source venv/bin/activate
 
 ### 2. Install Dependencies
 
+Runtime dependencies (`Flask>=3.0,<4.0`, `python-dotenv>=1.0,<2.0`, and `gunicorn` on macOS/Linux):
+```bash
+pip install -r requirements.txt
+```
+
+Include development & test tooling (`pytest`, `pip-audit`):
 ```bash
 pip install -r requirements-dev.txt
 ```
 
-*(Optional — to run the React + Vite frontend dev server alongside the API:)*
+*(Optional — run the mirrored React + Vite frontend dev server:)*
 ```bash
 cd frontend && npm install && npm run dev
 ```
 
-### 3. Configure Environment Variables
+### 3. Configure Environment
 
-Copy `.env.example` to `.env` (kept strictly outside Git via `.gitignore`):
+Copy `.env.example` to `.env` (strictly ignored by `.gitignore`):
 
 ```bash
 # Windows
@@ -115,27 +128,25 @@ copy .env.example .env
 cp .env.example .env
 ```
 
-Set `APP_ENV=development` for passwordless local development and generate a strong local `SECRET_KEY`:
-
+Set `APP_ENV=development` for local runs and generate a strong `SECRET_KEY`:
 ```bash
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-### 4. Launch Spendbook & Run Tests
+### 4. Run Spendbook & Verify Tests
 
 ```bash
 python app.py
 ```
 
-Open **`http://127.0.0.1:5000`** (or **`http://127.0.0.1:5000/stillbook/`** for the luminous Spendbook UI wired directly to Flask & SQLite).
+Open **`http://127.0.0.1:5000`** (or **`http://127.0.0.1:5000/stillbook/`** for the dark Spendbook ledger backed by Flask & SQLite). Override the default port anytime with `PORT=5050`.
 
-Verify all 47 automated tests:
-
+Run the automated test suite:
 ```bash
 pytest
 ```
 
-> **Automatic GitHub Pages Deployment:** Pushing updates inside `docs/` to `main` automatically runs [`.github/workflows/pages.yml`](.github/workflows/pages.yml) to publish the live static showcase. See [`DEPLOYMENT.md`](DEPLOYMENT.md) for Flask server hosting and backup guides.
+> **Automatic GitHub Pages Deployment:** Pushing changes in `docs/` to `main` triggers [`.github/workflows/pages.yml`](.github/workflows/pages.yml) to republish [`https://tusharkantimahato7.github.io/Personal-Expense-Calculator/`](https://tusharkantimahato7.github.io/Personal-Expense-Calculator/).
 
 ---
 
@@ -151,7 +162,7 @@ pytest
 
 ## License & Contact
 
-Released under the **[MIT License](LICENSE)** — Copyright © 2026 Tushar Kanti Mahato.
+Licensed under the **[MIT License](LICENSE)** — Copyright © 2026 Tushar Kanti Mahato.
 
 - **Email:** [tushargkd230@gmail.com](mailto:tushargkd230@gmail.com)
 - **Issues & Feedback:** [GitHub Issues](https://github.com/tusharkantimahato7/Personal-Expense-Calculator/issues)
@@ -159,5 +170,7 @@ Released under the **[MIT License](LICENSE)** — Copyright © 2026 Tushar Kanti
 
 <div align="center">
   <br />
-  <a href="#spendbook">⬆ Back to top</a>
+  <a href="#top">⬆ Back to top</a>
+  <br /><br />
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:14f195,50:9945ff,100:0d0c11&height=115&section=footer" width="100%" alt="Spendbook Footer Wave" />
 </div>
