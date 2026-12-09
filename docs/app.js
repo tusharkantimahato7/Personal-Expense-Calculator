@@ -2417,7 +2417,7 @@
   }
 
   /* ========================================================================
-     SMART AUTO-PLAN (EXAMPLE BUDGET SPLIT ALLOCATOR)
+     SMART MONTHLY SPEND PLANNER (TWO-INPUT AUTO-SPLIT ALLOCATOR)
      ======================================================================== */
 
   const AUTO_PLAN_DEFAULT_BUDGET = 10000;
@@ -2431,6 +2431,21 @@
     'USB-C hub & desk accessories',
   ]);
 
+  let plannerLastSyncedBudget = null;
+  let plannerTargetTouched = false;
+
+  function formatWholeOrDecimalINR(amount) {
+    const n = Number(amount);
+    if (!Number.isFinite(n)) return '₹0';
+    const isWhole = Math.abs(n - Math.round(n)) < 0.005;
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      minimumFractionDigits: isWhole ? 0 : 2,
+      maximumFractionDigits: isWhole ? 0 : 2,
+    }).format(n);
+  }
+
   function isExampleExpense(item) {
     if (!item || typeof item !== 'object') return false;
     return Boolean(
@@ -2440,7 +2455,7 @@
     );
   }
 
-  function buildAutoPlanItems(ym, baseBudget, scenario) {
+  function buildTargetSpendSplit(ym, totalBudget, targetSpend) {
     const [y, m] = String(ym || currentMonth()).split('-').map(Number);
     const maxDay = (y && m) ? new Date(y, m, 0).getDate() : 28;
     const todayDay = ym === currentMonth() ? new Date().getDate() : maxDay;
@@ -2449,40 +2464,91 @@
       return `${ym}-${String(day).padStart(2, '0')}`;
     };
 
-    const templates = scenario === 'overspend'
-      ? [
-          { title: 'Rent, Utilities & Late Fees [Example]', category: 'Bills', pct: 0.45, offset: 3 },
-          { title: 'Fine Dining & Weekend Hosting [Example]', category: 'Food', pct: 0.30, offset: 2 },
-          { title: 'Emergency Flight & Cab Surge [Example]', category: 'Travel', pct: 0.20, offset: 1 },
-          { title: 'Flagship Gear Impulse Upgrade [Example]', category: 'Tech', pct: 0.20, offset: 0 },
-        ]
-      : [
-          { title: 'Monthly Utilities & Wi-Fi [Example]', category: 'Bills', pct: 0.30, offset: 3 },
-          { title: 'Groceries & Daily Meals [Example]', category: 'Food', pct: 0.25, offset: 2 },
-          { title: 'Commute & Local Travel [Example]', category: 'Travel', pct: 0.15, offset: 1 },
-          { title: 'Apps, Books & Gear [Example]', category: 'Tech', pct: 0.10, offset: 0 },
-        ];
+    const S = round2(targetSpend);
+    const billsAmt = Math.round(S * 0.38);
+    const foodAmt = Math.round(S * 0.32);
+    const travelAmt = Math.round(S * 0.18);
+    const techAmt = round2(Math.max(1, S - (billsAmt + foodAmt + travelAmt)));
+    const utilPct = totalBudget > 0 ? Math.round((S / totalBudget) * 100) : 0;
 
-    const label = scenario === 'overspend' ? 'Overspend Stress-Test (115%)' : 'Balanced Plan (80%)';
-    return templates.map((tpl) => ({
-      title: tpl.title,
-      category: tpl.category,
-      amount: round2(baseBudget * tpl.pct),
-      expense_date: makeDate(tpl.offset),
-      notes: `[Example] ${label} · ${Math.round(tpl.pct * 100)}% of ${formatCurrency(baseBudget)} budget`,
-      isExample: true,
-    }));
+    return [
+      {
+        title: 'Rent, Wi-Fi & Utilities [Example]',
+        category: 'Bills',
+        amount: billsAmt,
+        expense_date: makeDate(3),
+        notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 38% of ${formatWholeOrDecimalINR(S)}`,
+        isExample: true,
+      },
+      {
+        title: 'Groceries & Daily Food [Example]',
+        category: 'Food',
+        amount: foodAmt,
+        expense_date: makeDate(2),
+        notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 32% of ${formatWholeOrDecimalINR(S)}`,
+        isExample: true,
+      },
+      {
+        title: 'Metro, Fuel & Commute [Example]',
+        category: 'Travel',
+        amount: travelAmt,
+        expense_date: makeDate(1),
+        notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 18% of ${formatWholeOrDecimalINR(S)}`,
+        isExample: true,
+      },
+      {
+        title: 'Personal, Tech & Misc [Example]',
+        category: 'Tech',
+        amount: techAmt,
+        expense_date: makeDate(0),
+        notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 12% of ${formatWholeOrDecimalINR(S)}`,
+        isExample: true,
+      },
+    ];
+  }
+
+  function updatePlannerDeltaBadge() {
+    const budgetEl = $('#planner-budget-input');
+    const targetEl = $('#planner-target-input');
+    const badge = $('#planner-delta-badge');
+    if (!badge) return;
+
+    const bVal = Number(budgetEl?.value || (state.budget > 0 ? state.budget : AUTO_PLAN_DEFAULT_BUDGET));
+    const tVal = Number(targetEl?.value || 0);
+    if (!Number.isFinite(bVal) || bVal <= 0 || !Number.isFinite(tVal) || tVal <= 0) {
+      badge.dataset.tone = 'safe';
+      badge.textContent = 'Enter Budget & Target Spend';
+      return;
+    }
+
+    const diff = round2(bVal - tVal);
+    if (diff < 0) {
+      const overPct = Math.round((tVal / bVal) * 100);
+      badge.dataset.tone = 'over';
+      badge.textContent = `⚠ ${formatWholeOrDecimalINR(Math.abs(diff))} Over Budget (${overPct}%)`;
+    } else {
+      const savePct = Math.round((diff / bVal) * 100);
+      badge.dataset.tone = savePct < 20 ? 'warn' : 'safe';
+      badge.textContent = `${formatWholeOrDecimalINR(diff)} Saved (${savePct}%)`;
+    }
   }
 
   function renderAutoPlanControls() {
-    const chip = $('#auto-plan-budget-chip');
+    const budgetEl = $('#planner-budget-input');
+    const targetEl = $('#planner-target-input');
     const clearBtn = $('#clear-examples-btn');
     const clearCount = $('#clear-examples-count');
-    const activeBudget = state.budget > 0 ? state.budget : AUTO_PLAN_DEFAULT_BUDGET;
+    const activeBudget = state.budget > 0 ? round2(state.budget) : AUTO_PLAN_DEFAULT_BUDGET;
 
-    if (chip) {
-      chip.textContent = `BASE: ${formatCompactCurrency(activeBudget).replace(/\.00$/, '')}`;
+    if (budgetEl && (plannerLastSyncedBudget !== activeBudget || !budgetEl.value)) {
+      budgetEl.value = String(activeBudget);
+      plannerLastSyncedBudget = activeBudget;
+      if (targetEl && (!plannerTargetTouched || !targetEl.value)) {
+        targetEl.value = String(Math.round(activeBudget * 0.75));
+      }
     }
+
+    updatePlannerDeltaBadge();
 
     const exampleCount = state.expenses.filter(isExampleExpense).length;
     if (clearBtn) {
@@ -2493,15 +2559,32 @@
     }
   }
 
-  async function applyAutoPlanScenario(scenario = 'balanced') {
+  async function applySmartSpendPlan(customBudget = null, customTarget = null) {
     const ym = monthInput.value || currentMonth();
-    const effectiveBudget = state.budget > 0 ? round2(state.budget) : AUTO_PLAN_DEFAULT_BUDGET;
-    const generated = buildAutoPlanItems(ym, effectiveBudget, scenario);
+    const budgetEl = $('#planner-budget-input');
+    const targetEl = $('#planner-target-input');
+
+    const rawBudget = customBudget !== null ? Number(customBudget) : Number(budgetEl?.value || state.budget || AUTO_PLAN_DEFAULT_BUDGET);
+    const totalBudget = Number.isFinite(rawBudget) && rawBudget > 0 ? round2(rawBudget) : AUTO_PLAN_DEFAULT_BUDGET;
+
+    const rawTarget = customTarget !== null ? Number(customTarget) : Number(targetEl?.value || Math.round(totalBudget * 0.75));
+    if (!Number.isFinite(rawTarget) || rawTarget <= 0 || rawTarget > MAX_AMOUNT) {
+      announce('Enter a valid Target Monthly Spend above ₹0.');
+      targetEl?.focus();
+      return;
+    }
+    const targetSpend = round2(rawTarget);
+
+    if (budgetEl) budgetEl.value = String(totalBudget);
+    if (targetEl) targetEl.value = String(targetSpend);
+    plannerLastSyncedBudget = totalBudget;
+    plannerTargetTouched = true;
+    updatePlannerDeltaBadge();
+
+    const generated = buildTargetSpendSplit(ym, totalBudget, targetSpend);
 
     if (state.mode === 'api') {
-      if (state.budget <= 0) {
-        await saveBudgetRecord(ym, effectiveBudget);
-      }
+      await saveBudgetRecord(ym, totalBudget);
       const existingExamples = state.expenses.filter(isExampleExpense);
       for (let i = 0; i < existingExamples.length; i += 1) {
         await deleteExpenseRecord(existingExamples[i].id);
@@ -2518,9 +2601,7 @@
       }
     } else {
       const vault = readVault();
-      if (!(Number(vault.budgets[ym]) > 0)) {
-        vault.budgets[ym] = effectiveBudget;
-      }
+      vault.budgets[ym] = totalBudget;
 
       const monthItems = vault.expenses.filter((item) => String(item.expense_date || '').startsWith(ym));
       const hasOnlySeedOrExamples = monthItems.length > 0 && monthItems.every(
@@ -2555,12 +2636,13 @@
     renderComboChart(true);
     updateBehavioralUI(true);
 
-    const totalPlanned = round2(generated.reduce((sum, item) => sum + item.amount, 0));
-    if (scenario === 'overspend') {
-      announce(`🔥 Overspend Stress-Test loaded: ${formatCurrency(totalPlanned)} (115% of ${formatCurrency(effectiveBudget)}) — Stickman alert active.`);
+    const diff = round2(totalBudget - targetSpend);
+    if (diff < 0) {
+      const pct = Math.round((targetSpend / totalBudget) * 100);
+      announce(`🔥 Overspend alert: ${formatWholeOrDecimalINR(targetSpend)} planned (${pct}% of ${formatWholeOrDecimalINR(totalBudget)} budget).`);
     } else {
-      const savedAmt = round2(effectiveBudget - totalPlanned);
-      announce(`✨ Balanced Auto-Plan loaded: ${formatCurrency(totalPlanned)} spent (80%) · ${formatCurrency(savedAmt)} safely saved.`);
+      const savePct = Math.round((diff / totalBudget) * 100);
+      announce(`✨ Split ${formatWholeOrDecimalINR(targetSpend)} across 4 categories · ${formatWholeOrDecimalINR(diff)} Saved (${savePct}%).`);
     }
   }
 
@@ -2587,20 +2669,58 @@
     await loadDashboard();
     renderComboChart(true);
     updateBehavioralUI(true);
-    announce(`Cleared ${existingExamples.length} [Example] budget split ${existingExamples.length === 1 ? 'entry' : 'entries'}.`);
+    announce(`Cleared ${existingExamples.length} [Example] planned ${existingExamples.length === 1 ? 'entry' : 'entries'}.`);
   }
 
   function initAutoPlan() {
+    const budgetEl = $('#planner-budget-input');
+    const targetEl = $('#planner-target-input');
+    const splitBtn = $('#planner-autosplit-btn');
+    const clearBtn = $('#clear-examples-btn');
+
+    if (budgetEl) {
+      budgetEl.addEventListener('input', () => {
+        const bVal = Number(budgetEl.value || 0);
+        if (!plannerTargetTouched && targetEl && Number.isFinite(bVal) && bVal > 0) {
+          targetEl.value = String(Math.round(bVal * 0.75));
+        }
+        updatePlannerDeltaBadge();
+      });
+    }
+
+    if (targetEl) {
+      targetEl.addEventListener('input', () => {
+        plannerTargetTouched = true;
+        updatePlannerDeltaBadge();
+      });
+      targetEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          applySmartSpendPlan().catch((err) => setWorkspaceError(err?.message || 'Could not split spend plan.'));
+        }
+      });
+    }
+
+    if (splitBtn) {
+      splitBtn.addEventListener('click', () => {
+        applySmartSpendPlan().catch((err) => {
+          setWorkspaceError(err?.message || 'Could not generate example spend plan.');
+        });
+      });
+    }
+
     $$('[data-auto-plan]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const scenario = btn.dataset.autoPlan === 'overspend' ? 'overspend' : 'balanced';
-        applyAutoPlanScenario(scenario).catch((err) => {
-          setWorkspaceError(err?.message || 'Could not apply auto-plan scenario.');
+        const curBudget = Number(budgetEl?.value || state.budget || AUTO_PLAN_DEFAULT_BUDGET);
+        const safeBudget = Number.isFinite(curBudget) && curBudget > 0 ? round2(curBudget) : AUTO_PLAN_DEFAULT_BUDGET;
+        const ratio = btn.dataset.autoPlan === 'overspend' ? 1.15 : 0.80;
+        const computedTarget = Math.round(safeBudget * ratio);
+        applySmartSpendPlan(safeBudget, computedTarget).catch((err) => {
+          setWorkspaceError(err?.message || 'Could not apply scenario split.');
         });
       });
     });
 
-    const clearBtn = $('#clear-examples-btn');
     if (clearBtn) {
       clearBtn.addEventListener('click', () => {
         clearAutoPlanExamples().catch((err) => {

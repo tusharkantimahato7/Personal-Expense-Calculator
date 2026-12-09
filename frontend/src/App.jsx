@@ -67,7 +67,19 @@ function isExampleExpenseRecord(item) {
   );
 }
 
-function buildAutoPlanItems(ym, baseBudget, scenario) {
+function formatWholeOrDecimalINR(amount) {
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return '₹0';
+  const isWhole = Math.abs(n - Math.round(n)) < 0.005;
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: isWhole ? 0 : 2,
+  }).format(n);
+}
+
+function buildTargetSpendSplit(ym, totalBudget, targetSpend) {
   const [y, m] = String(ym || todayMonth()).split('-').map(Number);
   const maxDay = (y && m) ? new Date(y, m, 0).getDate() : 28;
   const todayDay = ym === todayMonth() ? new Date().getDate() : maxDay;
@@ -77,29 +89,47 @@ function buildAutoPlanItems(ym, baseBudget, scenario) {
   };
   const roundAmt = (v) => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
 
-  const templates = scenario === 'overspend'
-    ? [
-        { title: 'Rent, Utilities & Late Fees [Example]', category: 'Bills', pct: 0.45, offset: 3 },
-        { title: 'Fine Dining & Weekend Hosting [Example]', category: 'Food', pct: 0.30, offset: 2 },
-        { title: 'Emergency Flight & Cab Surge [Example]', category: 'Travel', pct: 0.20, offset: 1 },
-        { title: 'Flagship Gear Impulse Upgrade [Example]', category: 'Tech', pct: 0.20, offset: 0 },
-      ]
-    : [
-        { title: 'Monthly Utilities & Wi-Fi [Example]', category: 'Bills', pct: 0.30, offset: 3 },
-        { title: 'Groceries & Daily Meals [Example]', category: 'Food', pct: 0.25, offset: 2 },
-        { title: 'Commute & Local Travel [Example]', category: 'Travel', pct: 0.15, offset: 1 },
-        { title: 'Apps, Books & Gear [Example]', category: 'Tech', pct: 0.10, offset: 0 },
-      ];
+  const S = roundAmt(targetSpend);
+  const billsAmt = Math.round(S * 0.38);
+  const foodAmt = Math.round(S * 0.32);
+  const travelAmt = Math.round(S * 0.18);
+  const techAmt = roundAmt(Math.max(1, S - (billsAmt + foodAmt + travelAmt)));
+  const utilPct = totalBudget > 0 ? Math.round((S / totalBudget) * 100) : 0;
 
-  const label = scenario === 'overspend' ? 'Overspend Stress-Test (115%)' : 'Balanced Plan (80%)';
-  return templates.map((tpl) => ({
-    title: tpl.title,
-    category: tpl.category,
-    amount: roundAmt(baseBudget * tpl.pct),
-    expense_date: makeDate(tpl.offset),
-    notes: `[Example] ${label} · ${Math.round(tpl.pct * 100)}% of ${formatter.format(baseBudget)} budget`,
-    isExample: true,
-  }));
+  return [
+    {
+      title: 'Rent, Wi-Fi & Utilities [Example]',
+      category: 'Bills',
+      amount: billsAmt,
+      expense_date: makeDate(3),
+      notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 38% of ${formatWholeOrDecimalINR(S)}`,
+      isExample: true,
+    },
+    {
+      title: 'Groceries & Daily Food [Example]',
+      category: 'Food',
+      amount: foodAmt,
+      expense_date: makeDate(2),
+      notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 32% of ${formatWholeOrDecimalINR(S)}`,
+      isExample: true,
+    },
+    {
+      title: 'Metro, Fuel & Commute [Example]',
+      category: 'Travel',
+      amount: travelAmt,
+      expense_date: makeDate(1),
+      notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 18% of ${formatWholeOrDecimalINR(S)}`,
+      isExample: true,
+    },
+    {
+      title: 'Personal, Tech & Misc [Example]',
+      category: 'Tech',
+      amount: techAmt,
+      expense_date: makeDate(0),
+      notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 12% of ${formatWholeOrDecimalINR(S)}`,
+      isExample: true,
+    },
+  ];
 }
 
 const PALETTE = ['#14f195', '#9945ff', '#dfcdf5', '#55e9ab', '#ab66ff', '#f48252', '#ff754a'];
@@ -838,20 +868,63 @@ function App() {
     document.getElementById('terminal')?.scrollIntoView({ behavior: 'smooth' });
   }
 
+  const [plannerBudgetInput, setPlannerBudgetInput] = useState(String(AUTO_PLAN_DEFAULT_BUDGET));
+  const [plannerTargetInput, setPlannerTargetInput] = useState('7500');
+  const plannerTargetTouchedRef = useRef(false);
+
+  useEffect(() => {
+    const synced = budgetValue > 0 ? Math.round((budgetValue + Number.EPSILON) * 100) / 100 : AUTO_PLAN_DEFAULT_BUDGET;
+    setPlannerBudgetInput(String(synced));
+    if (!plannerTargetTouchedRef.current) {
+      setPlannerTargetInput(String(Math.round(synced * 0.75)));
+    }
+  }, [budgetValue]);
+
+  const plannerDelta = useMemo(() => {
+    const bVal = Number(plannerBudgetInput || 0);
+    const tVal = Number(plannerTargetInput || 0);
+    if (!Number.isFinite(bVal) || bVal <= 0 || !Number.isFinite(tVal) || tVal <= 0) {
+      return { tone: 'safe', text: 'Enter Budget & Target Spend' };
+    }
+    const diff = Math.round(((bVal - tVal) + Number.EPSILON) * 100) / 100;
+    if (diff < 0) {
+      return {
+        tone: 'over',
+        text: `⚠ ${formatWholeOrDecimalINR(Math.abs(diff))} Over Budget (${Math.round((tVal / bVal) * 100)}%)`,
+      };
+    }
+    const savePct = Math.round((diff / bVal) * 100);
+    return {
+      tone: savePct < 20 ? 'warn' : 'safe',
+      text: `${formatWholeOrDecimalINR(diff)} Saved (${savePct}%)`,
+    };
+  }, [plannerBudgetInput, plannerTargetInput]);
+
   const exampleExpenses = useMemo(
     () => expenses.filter(isExampleExpenseRecord),
     [expenses],
   );
 
-  async function handleApplyAutoPlan(scenario = 'balanced') {
-    const effectiveBudget = budgetValue > 0 ? Math.round((budgetValue + Number.EPSILON) * 100) / 100 : AUTO_PLAN_DEFAULT_BUDGET;
-    const generated = buildAutoPlanItems(activeMonth, effectiveBudget, scenario);
-    const totalPlanned = Math.round((generated.reduce((s, item) => s + item.amount, 0) + Number.EPSILON) * 100) / 100;
+  async function handleApplySmartPlan(customBudget = null, customTarget = null) {
+    const rawBudget = customBudget !== null ? Number(customBudget) : Number(plannerBudgetInput || budgetValue || AUTO_PLAN_DEFAULT_BUDGET);
+    const totalBudget = Number.isFinite(rawBudget) && rawBudget > 0
+      ? Math.round((rawBudget + Number.EPSILON) * 100) / 100
+      : AUTO_PLAN_DEFAULT_BUDGET;
+
+    const rawTarget = customTarget !== null ? Number(customTarget) : Number(plannerTargetInput || Math.round(totalBudget * 0.75));
+    if (!Number.isFinite(rawTarget) || rawTarget <= 0 || rawTarget > MAX_AMOUNT) {
+      showError('Enter a valid Target Monthly Spend above ₹0.');
+      return;
+    }
+    const targetSpend = Math.round((rawTarget + Number.EPSILON) * 100) / 100;
+    setPlannerBudgetInput(String(totalBudget));
+    setPlannerTargetInput(String(targetSpend));
+    plannerTargetTouchedRef.current = true;
+
+    const generated = buildTargetSpendSplit(activeMonth, totalBudget, targetSpend);
 
     try {
-      if (budgetValue <= 0) {
-        await api.saveBudget(activeMonth, effectiveBudget);
-      }
+      await api.saveBudget(activeMonth, totalBudget);
       for (const existing of exampleExpenses) {
         await api.deleteExpense(existing.id);
       }
@@ -884,19 +957,19 @@ function App() {
       try {
         window.localStorage.setItem(
           AUTO_PLAN_STORAGE_KEY,
-          JSON.stringify({ nextId, budgets: { [activeMonth]: effectiveBudget }, expenses: nextList }),
+          JSON.stringify({ nextId, budgets: { [activeMonth]: totalBudget }, expenses: nextList }),
         );
       } catch (_storageErr) {
         // Ignore storage quota errors
       }
 
-      setBudgetAmount(String(effectiveBudget));
+      setBudgetAmount(String(totalBudget));
       setExpenses(nextList);
       setSummary({
-        monthly_budget: effectiveBudget,
+        monthly_budget: totalBudget,
         total_expenditure: nextTotal,
-        remaining_balance: Math.round(((effectiveBudget - nextTotal) + Number.EPSILON) * 100) / 100,
-        budget_utilization: effectiveBudget > 0 ? (nextTotal / effectiveBudget) * 100 : 0,
+        remaining_balance: Math.round(((totalBudget - nextTotal) + Number.EPSILON) * 100) / 100,
+        budget_utilization: totalBudget > 0 ? (nextTotal / totalBudget) * 100 : 0,
         expense_count: nextList.length,
       });
       setCategoryChart({
@@ -908,11 +981,13 @@ function App() {
       setComboTick((t) => t + 1);
     }
 
-    if (scenario === 'overspend') {
-      showMessage(`🔥 Overspend Stress-Test loaded: ${formatter.format(totalPlanned)} (115% of ${formatter.format(effectiveBudget)}) — Stickman alert active.`);
+    const diff = Math.round(((totalBudget - targetSpend) + Number.EPSILON) * 100) / 100;
+    if (diff < 0) {
+      const pct = Math.round((targetSpend / totalBudget) * 100);
+      showMessage(`🔥 Overspend alert: ${formatWholeOrDecimalINR(targetSpend)} planned (${pct}% of ${formatWholeOrDecimalINR(totalBudget)} budget).`);
     } else {
-      const savedAmt = Math.round(((effectiveBudget - totalPlanned) + Number.EPSILON) * 100) / 100;
-      showMessage(`✨ Balanced Auto-Plan loaded: ${formatter.format(totalPlanned)} spent (80%) · ${formatter.format(savedAmt)} safely saved.`);
+      const savePct = Math.round((diff / totalBudget) * 100);
+      showMessage(`✨ Split ${formatWholeOrDecimalINR(targetSpend)} across 4 categories · ${formatWholeOrDecimalINR(diff)} Saved (${savePct}%).`);
     }
   }
 
@@ -1403,54 +1478,119 @@ function App() {
               </div>
             </div>
 
-            {/* Smart Auto-Plan (Example Budget Split) Quick Actions Bar */}
-            <div className="auto-plan-bar" id="auto-plan-bar" aria-label="Smart budget auto-allocator">
-              <div className="auto-plan-meta">
-                <span className="auto-plan-kicker">
-                  <span className="scan-dot" aria-hidden="true" />
-                  SMART AUTO-PLAN // EXAMPLE SPLIT
-                </span>
-                <span className="auto-plan-budget-chip">
-                  BASE: {formatCompactCurrency(budgetValue > 0 ? budgetValue : AUTO_PLAN_DEFAULT_BUDGET).replace(/\.00$/, '')}
-                </span>
-              </div>
+            {/* Smart Monthly Spend Planner (Two-Input Auto-Split Bar) */}
+            <div className="auto-plan-bar" id="auto-plan-bar" aria-label="Smart monthly spend planner">
+              <div className="auto-plan-top">
+                <div className="auto-plan-meta">
+                  <span className="auto-plan-kicker">
+                    <span className="scan-dot" aria-hidden="true" />
+                    SMART MONTHLY SPEND PLANNER // AUTO-SPLIT
+                  </span>
+                  <span className="auto-plan-delta-badge" data-tone={plannerDelta.tone} aria-live="polite">
+                    {plannerDelta.text}
+                  </span>
+                </div>
 
-              <div className="auto-plan-actions">
-                <button
-                  type="button"
-                  className="auto-plan-pill auto-plan-pill-primary"
-                  title="Generate 4 proportional example expenses totaling 80% of your monthly budget"
-                  onClick={() => handleApplyAutoPlan('balanced')}
-                >
-                  <span>✨ Auto-Plan Example Spend</span>
-                </button>
-                <button
-                  type="button"
-                  className="auto-plan-pill auto-plan-pill-balanced"
-                  title="80% Balanced split: 30% Bills, 25% Food, 15% Travel, 10% Tech"
-                  onClick={() => handleApplyAutoPlan('balanced')}
-                >
-                  <span>⚖️ Balanced Plan (80%)</span>
-                </button>
-                <button
-                  type="button"
-                  className="auto-plan-pill auto-plan-pill-stress"
-                  title="115% Overspend stress-test to trigger Combo Chart surge and Stickman alert"
-                  onClick={() => handleApplyAutoPlan('overspend')}
-                >
-                  <span>🔥 Overspend Stress-Test (115%)</span>
-                </button>
-                {exampleExpenses.length > 0 ? (
+                <div className="auto-plan-quick-chips" aria-label="Quick planner ratios">
                   <button
                     type="button"
-                    className="auto-plan-pill auto-plan-pill-clear"
-                    title="Remove all [Example] tagged entries from this month"
-                    onClick={handleClearAutoPlanExamples}
+                    className="auto-plan-chip"
+                    onClick={() => {
+                      const b = Number(plannerBudgetInput || budgetValue || AUTO_PLAN_DEFAULT_BUDGET) || AUTO_PLAN_DEFAULT_BUDGET;
+                      handleApplySmartPlan(b, Math.round(b * 0.8));
+                    }}
                   >
-                    <span>Clear Examples</span>
-                    <span className="auto-plan-count">{exampleExpenses.length}</span>
+                    ⚖️ 80% Balanced
                   </button>
-                ) : null}
+                  <button
+                    type="button"
+                    className="auto-plan-chip auto-plan-chip-stress"
+                    onClick={() => {
+                      const b = Number(plannerBudgetInput || budgetValue || AUTO_PLAN_DEFAULT_BUDGET) || AUTO_PLAN_DEFAULT_BUDGET;
+                      handleApplySmartPlan(b, Math.round(b * 1.15));
+                    }}
+                  >
+                    🔥 115% Stress-Test
+                  </button>
+                </div>
+              </div>
+
+              <div className="auto-plan-controls">
+                <label className="planner-input-field" htmlFor="planner-budget-input">
+                  <span className="planner-field-label">TOTAL MONTHLY BUDGET (₹)</span>
+                  <div className="planner-input-shell">
+                    <span className="planner-rupee" aria-hidden="true">₹</span>
+                    <input
+                      id="planner-budget-input"
+                      className="planner-number-input"
+                      type="number"
+                      min="1"
+                      max={MAX_AMOUNT}
+                      step="100"
+                      inputMode="decimal"
+                      placeholder="10000"
+                      value={plannerBudgetInput}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPlannerBudgetInput(val);
+                        const num = Number(val);
+                        if (!plannerTargetTouchedRef.current && Number.isFinite(num) && num > 0) {
+                          setPlannerTargetInput(String(Math.round(num * 0.75)));
+                        }
+                      }}
+                    />
+                  </div>
+                </label>
+
+                <label className="planner-input-field" htmlFor="planner-target-input">
+                  <span className="planner-field-label">HOW MUCH YOU PLAN TO SPEND (₹)</span>
+                  <div className="planner-input-shell">
+                    <span className="planner-rupee" aria-hidden="true">₹</span>
+                    <input
+                      id="planner-target-input"
+                      className="planner-number-input"
+                      type="number"
+                      min="1"
+                      max={MAX_AMOUNT}
+                      step="100"
+                      inputMode="decimal"
+                      placeholder="7500"
+                      value={plannerTargetInput}
+                      onChange={(e) => {
+                        plannerTargetTouchedRef.current = true;
+                        setPlannerTargetInput(e.target.value);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleApplySmartPlan();
+                        }
+                      }}
+                    />
+                  </div>
+                </label>
+
+                <div className="auto-plan-actions">
+                  <button
+                    type="button"
+                    className="auto-plan-pill auto-plan-pill-primary"
+                    title="Auto-split target spend into 38% Bills, 32% Food, 18% Travel, 12% Tech"
+                    onClick={() => handleApplySmartPlan()}
+                  >
+                    <span>✨ Auto-Split Example Expenses</span>
+                  </button>
+                  {exampleExpenses.length > 0 ? (
+                    <button
+                      type="button"
+                      className="auto-plan-pill auto-plan-pill-clear"
+                      title="Remove all [Example] tagged entries from this month"
+                      onClick={handleClearAutoPlanExamples}
+                    >
+                      <span>Clear Examples</span>
+                      <span className="auto-plan-count">{exampleExpenses.length}</span>
+                    </button>
+                  ) : null}
+                </div>
               </div>
             </div>
 

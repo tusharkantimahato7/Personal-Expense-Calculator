@@ -1985,21 +1985,27 @@ html[data-theme="light"] .hero-serif-accent .scramble-char.is-scrambling {
   gap: 10px;
 }
 
-/* Smart Auto-Plan (Example Budget Split) Quick Actions Bar */
+/* Smart Monthly Spend Planner (Two-Input Auto-Split Bar) */
 .auto-plan-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-  flex-wrap: wrap;
-  padding: 13px 16px;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
   margin-bottom: 14px;
   border-radius: 14px;
   border: 1px solid rgba(236, 228, 253, 0.14);
-  background: linear-gradient(120deg, rgba(153, 69, 255, 0.12) 0%, rgba(13, 12, 17, 0.86) 48%, rgba(20, 241, 149, 0.09) 100%);
+  background: linear-gradient(120deg, rgba(153, 69, 255, 0.12) 0%, rgba(13, 12, 17, 0.88) 48%, rgba(20, 241, 149, 0.09) 100%);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.auto-plan-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
 }
 
 .auto-plan-meta {
@@ -2013,23 +2019,146 @@ html[data-theme="light"] .hero-serif-accent .scramble-char.is-scrambling {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-family: var(--font-mono);
+  font-family: 'JetBrains Mono', var(--font-mono);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: var(--color-lavender);
 }
 
-.auto-plan-budget-chip {
-  font-family: var(--font-mono);
+.auto-plan-delta-badge {
+  font-family: 'JetBrains Mono', var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 500;
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(20, 241, 149, 0.34);
-  background: rgba(20, 241, 149, 0.1);
+  border: 1px solid rgba(20, 241, 149, 0.36);
+  background: rgba(20, 241, 149, 0.12);
   color: var(--color-mint);
+  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.auto-plan-delta-badge[data-tone="warn"] {
+  border-color: rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+}
+
+.auto-plan-delta-badge[data-tone="over"] {
+  border-color: rgba(255, 77, 109, 0.48);
+  background: rgba(255, 77, 109, 0.16);
+  color: #ff6b81;
+}
+
+.auto-plan-quick-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.auto-plan-chip {
+  height: 27px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(153, 69, 255, 0.34);
+  background: rgba(153, 69, 255, 0.11);
+  color: var(--color-lavender);
+  font-family: 'JetBrains Mono', var(--font-mono);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.auto-plan-chip:hover {
+  border-color: var(--color-violet);
+  background: rgba(153, 69, 255, 0.22);
+  color: var(--color-white);
+}
+
+.auto-plan-chip:active {
+  transform: scale(0.96);
+}
+
+.auto-plan-chip-stress {
+  border-color: rgba(255, 77, 109, 0.36);
+  background: rgba(255, 77, 109, 0.11);
+  color: #ffd6de;
+}
+
+.auto-plan-chip-stress:hover {
+  border-color: #ff4d6d;
+  background: rgba(255, 77, 109, 0.22);
+}
+
+.auto-plan-controls {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(170px, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.planner-input-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.planner-field-label {
+  font-family: 'JetBrains Mono', var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--color-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.planner-input-shell {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(236, 228, 253, 0.16);
+  background: rgba(0, 0, 0, 0.42);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.planner-input-shell:focus-within {
+  border-color: var(--color-mint);
+  box-shadow: 0 0 0 2px rgba(20, 241, 149, 0.18);
+}
+
+.planner-rupee {
+  font-family: 'JetBrains Mono', var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-mint);
+  flex-shrink: 0;
+}
+
+.planner-number-input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-white);
+  font-family: 'JetBrains Mono', var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 500;
+  outline: none;
+}
+
+.planner-number-input::placeholder {
+  color: rgba(171, 171, 186, 0.55);
 }
 
 .auto-plan-actions {
@@ -2044,8 +2173,8 @@ html[data-theme="light"] .hero-serif-accent .scramble-char.is-scrambling {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 36px;
-  padding: 0 14px;
+  height: 38px;
+  padding: 0 15px;
   border-radius: var(--radius-pill);
   border: 1px solid rgba(236, 228, 253, 0.18);
   background: rgba(255, 255, 255, 0.05);
@@ -2073,8 +2202,8 @@ html[data-theme="light"] .hero-serif-accent .scramble-char.is-scrambling {
 }
 
 .auto-plan-pill-primary {
-  border-color: rgba(20, 241, 149, 0.45);
-  background: linear-gradient(100deg, rgba(153, 69, 255, 0.28) 0%, rgba(20, 241, 149, 0.22) 100%);
+  border-color: rgba(20, 241, 149, 0.48);
+  background: linear-gradient(100deg, rgba(153, 69, 255, 0.3) 0%, rgba(20, 241, 149, 0.24) 100%);
   box-shadow: 0 0 20px rgba(20, 241, 149, 0.14);
 }
 
@@ -2083,32 +2212,10 @@ html[data-theme="light"] .hero-serif-accent .scramble-char.is-scrambling {
   box-shadow: 0 4px 22px rgba(20, 241, 149, 0.26);
 }
 
-.auto-plan-pill-balanced {
-  border-color: rgba(153, 69, 255, 0.36);
-  background: rgba(153, 69, 255, 0.12);
-}
-
-.auto-plan-pill-balanced:hover {
-  border-color: var(--color-violet);
-  background: rgba(153, 69, 255, 0.22);
-}
-
-.auto-plan-pill-stress {
-  border-color: rgba(255, 77, 109, 0.38);
-  background: rgba(255, 77, 109, 0.12);
-  color: #ffd6de;
-}
-
-.auto-plan-pill-stress:hover {
-  border-color: #ff4d6d;
-  background: rgba(255, 77, 109, 0.22);
-  box-shadow: 0 4px 18px rgba(255, 77, 109, 0.22);
-}
-
 .auto-plan-pill-clear {
-  height: 34px;
-  padding: 0 11px;
-  font-family: var(--font-mono);
+  height: 38px;
+  padding: 0 12px;
+  font-family: 'JetBrains Mono', var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.04em;
   color: var(--color-muted);
@@ -2137,24 +2244,62 @@ html[data-theme="light"] .hero-serif-accent .scramble-char.is-scrambling {
 
 html[data-theme="light"] .auto-plan-bar {
   border-color: rgba(13, 12, 17, 0.12);
-  background: linear-gradient(120deg, rgba(124, 42, 232, 0.07) 0%, rgba(255, 255, 255, 0.94) 50%, rgba(11, 184, 116, 0.08) 100%);
+  background: linear-gradient(120deg, rgba(124, 42, 232, 0.07) 0%, rgba(255, 255, 255, 0.96) 50%, rgba(11, 184, 116, 0.08) 100%);
   box-shadow: 0 6px 20px rgba(13, 12, 17, 0.04);
 }
 
-html[data-theme="light"] .auto-plan-kicker {
+html[data-theme="light"] .auto-plan-kicker,
+html[data-theme="light"] .planner-field-label {
   color: #4b4859;
 }
 
-html[data-theme="light"] .auto-plan-budget-chip {
-  border-color: rgba(11, 184, 116, 0.35);
+html[data-theme="light"] .auto-plan-delta-badge {
+  border-color: rgba(11, 184, 116, 0.36);
   background: rgba(11, 184, 116, 0.1);
   color: #089e62;
+}
+
+html[data-theme="light"] .auto-plan-delta-badge[data-tone="warn"] {
+  border-color: rgba(217, 119, 6, 0.38);
+  background: rgba(217, 119, 6, 0.1);
+  color: #b45309;
+}
+
+html[data-theme="light"] .auto-plan-delta-badge[data-tone="over"] {
+  border-color: rgba(220, 38, 77, 0.38);
+  background: rgba(220, 38, 77, 0.1);
+  color: #be123c;
+}
+
+html[data-theme="light"] .auto-plan-chip {
+  color: #5b21b6;
+  border-color: rgba(124, 42, 232, 0.28);
+  background: rgba(124, 42, 232, 0.08);
+}
+
+html[data-theme="light"] .auto-plan-chip-stress {
+  color: #be123c;
+  border-color: rgba(220, 38, 77, 0.28);
+  background: rgba(220, 38, 77, 0.08);
+}
+
+html[data-theme="light"] .planner-input-shell {
+  border-color: rgba(13, 12, 17, 0.14);
+  background: #ffffff;
+}
+
+html[data-theme="light"] .planner-rupee {
+  color: #089e62;
+}
+
+html[data-theme="light"] .planner-number-input {
+  color: #0d0c11;
 }
 
 html[data-theme="light"] .auto-plan-pill {
   color: #0d0c11;
   border-color: rgba(13, 12, 17, 0.14);
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.9);
 }
 
 html[data-theme="light"] .auto-plan-pill-primary {
@@ -2162,25 +2307,29 @@ html[data-theme="light"] .auto-plan-pill-primary {
   background: linear-gradient(100deg, rgba(124, 42, 232, 0.12) 0%, rgba(11, 184, 116, 0.14) 100%);
 }
 
-html[data-theme="light"] .auto-plan-pill-balanced {
-  border-color: rgba(124, 42, 232, 0.32);
-  background: rgba(124, 42, 232, 0.08);
-}
-
-html[data-theme="light"] .auto-plan-pill-stress {
-  border-color: rgba(220, 38, 77, 0.34);
-  background: rgba(220, 38, 77, 0.08);
-  color: #b91c3c;
-}
-
 html[data-theme="light"] .auto-plan-pill-clear {
   color: #4b4859;
   background: transparent;
 }
 
+@media (max-width: 920px) {
+  .auto-plan-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .auto-plan-actions {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 680px) {
   .auto-plan-bar {
     padding: 12px;
+    gap: 10px;
+  }
+
+  .auto-plan-controls {
+    grid-template-columns: 1fr;
     gap: 10px;
   }
 
@@ -2190,9 +2339,9 @@ html[data-theme="light"] .auto-plan-pill-clear {
 
   .auto-plan-pill {
     flex: 1 1 auto;
-    font-size: 12px;
-    padding: 0 11px;
-    height: 35px;
+    font-size: 12.5px;
+    padding: 0 12px;
+    height: 36px;
   }
 }
 

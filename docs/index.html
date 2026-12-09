@@ -610,33 +610,74 @@
           </div>
         </div>
 
-        <!-- Smart Auto-Plan (Example Budget Split) Quick Actions Bar -->
-        <div class="auto-plan-bar" id="auto-plan-bar" aria-label="Smart budget auto-allocator">
-          <div class="auto-plan-meta">
-            <span class="auto-plan-kicker">
-              <span class="scan-dot" aria-hidden="true"></span>
-              SMART AUTO-PLAN // EXAMPLE SPLIT
-            </span>
-            <span class="auto-plan-budget-chip" id="auto-plan-budget-chip">BASE: ₹10,000</span>
+        <!-- Smart Monthly Spend Planner (Two-Input Auto-Split Bar) -->
+        <div class="auto-plan-bar" id="auto-plan-bar" aria-label="Smart monthly spend planner">
+          <div class="auto-plan-top">
+            <div class="auto-plan-meta">
+              <span class="auto-plan-kicker">
+                <span class="scan-dot" aria-hidden="true"></span>
+                SMART MONTHLY SPEND PLANNER // AUTO-SPLIT
+              </span>
+              <span class="auto-plan-delta-badge" id="planner-delta-badge" data-tone="safe" aria-live="polite">₹2,500 Saved (25%)</span>
+            </div>
+
+            <div class="auto-plan-quick-chips" aria-label="Quick planner ratios">
+              <button id="auto-plan-balanced-btn" class="auto-plan-chip" type="button" data-auto-plan="balanced" title="Set target spend to 80% of budget and auto-split">
+                ⚖️ 80% Balanced
+              </button>
+              <button id="auto-plan-overspend-btn" class="auto-plan-chip auto-plan-chip-stress" type="button" data-auto-plan="overspend" title="Set target spend to 115% of budget to test overspend alerts">
+                🔥 115% Stress-Test
+              </button>
+            </div>
           </div>
 
-          <div class="auto-plan-actions">
-            <button id="auto-plan-primary-btn" class="auto-plan-pill auto-plan-pill-primary" type="button" data-auto-plan="balanced" title="Generate 4 proportional example expenses totaling 80% of your monthly budget">
-              <span>✨ Auto-Plan Example Spend</span>
-            </button>
+          <div class="auto-plan-controls">
+            <label class="planner-input-field" for="planner-budget-input">
+              <span class="planner-field-label">TOTAL MONTHLY BUDGET (₹)</span>
+              <div class="planner-input-shell">
+                <span class="planner-rupee" aria-hidden="true">₹</span>
+                <input
+                  id="planner-budget-input"
+                  class="planner-number-input"
+                  type="number"
+                  min="1"
+                  max="100000000"
+                  step="100"
+                  inputmode="decimal"
+                  placeholder="10000"
+                  aria-label="Total Monthly Budget in rupees"
+                >
+              </div>
+            </label>
 
-            <button id="auto-plan-balanced-btn" class="auto-plan-pill auto-plan-pill-balanced" type="button" data-auto-plan="balanced" title="80% Balanced split: 30% Bills, 25% Food, 15% Travel, 10% Tech">
-              <span>⚖️ Balanced Plan (80%)</span>
-            </button>
+            <label class="planner-input-field" for="planner-target-input">
+              <span class="planner-field-label">HOW MUCH YOU PLAN TO SPEND (₹)</span>
+              <div class="planner-input-shell">
+                <span class="planner-rupee" aria-hidden="true">₹</span>
+                <input
+                  id="planner-target-input"
+                  class="planner-number-input"
+                  type="number"
+                  min="1"
+                  max="100000000"
+                  step="100"
+                  inputmode="decimal"
+                  placeholder="7500"
+                  aria-label="How much you plan to spend this month in rupees"
+                >
+              </div>
+            </label>
 
-            <button id="auto-plan-overspend-btn" class="auto-plan-pill auto-plan-pill-stress" type="button" data-auto-plan="overspend" title="115% Overspend stress-test to trigger Combo Chart surge and Stickman alert">
-              <span>🔥 Overspend Stress-Test (115%)</span>
-            </button>
+            <div class="auto-plan-actions">
+              <button id="planner-autosplit-btn" class="auto-plan-pill auto-plan-pill-primary" type="button" title="Auto-split target spend into 38% Bills, 32% Food, 18% Travel, 12% Tech">
+                <span>✨ Auto-Split Example Expenses</span>
+              </button>
 
-            <button id="clear-examples-btn" class="auto-plan-pill auto-plan-pill-clear" type="button" hidden title="Remove all [Example] tagged entries from this month">
-              <span>Clear Examples</span>
-              <span id="clear-examples-count" class="auto-plan-count">0</span>
-            </button>
+              <button id="clear-examples-btn" class="auto-plan-pill auto-plan-pill-clear" type="button" hidden title="Remove all [Example] tagged entries from this month">
+                <span>Clear Examples</span>
+                <span id="clear-examples-count" class="auto-plan-count">0</span>
+              </button>
+            </div>
           </div>
         </div>
 
