@@ -58,12 +58,64 @@ const CATEGORY_COLORS = {
 const AUTO_PLAN_DEFAULT_BUDGET = 10000;
 const AUTO_PLAN_STORAGE_KEY = 'spendbook_luminous_vault_v1';
 
+const FRESH_MERCHANT_POOLS = {
+  Food: [
+    'Swiggy Lunch Order',
+    'Fresh Groceries & Veggies',
+    'Specialty Coffee & Snacks',
+    'Weekend Dinner Out',
+    'Bakery & Milk Delivery',
+    'Street Food & Chai',
+  ],
+  Bills: [
+    'Fiber Broadband Wi-Fi',
+    'Electricity Bill Split',
+    'Mobile Prepaid Recharge',
+    'Cloud Storage & OTT',
+    'Water & Gas Cylinder',
+  ],
+  Travel: [
+    'Metro & Local Transit Pass',
+    'Petrol / Fuel Refill',
+    'Uber / Rapido Commute',
+    'Intercity Train Ticket',
+    'Cab Airport Drop',
+  ],
+  Tech: [
+    'Domain & Hosting Renewal',
+    'GitHub / AI Tool Subscription',
+    'USB-C Hub & Cable',
+    'E-Book & Course Pass',
+    'Mechanical Keycaps',
+  ],
+  Other: [
+    'Pharmacy & Wellness',
+    'Gym Monthly Pass',
+    'Movie Tickets',
+    'Gift & Stationery',
+  ],
+};
+
+const CATEGORY_BASE_WEIGHTS = {
+  Bills: 0.34,
+  Food: 0.28,
+  Travel: 0.17,
+  Tech: 0.13,
+  Other: 0.08,
+};
+
+const DYNAMIC_REGIME_RATIOS = [0.56, 0.78, 0.93, 1.12, 0.64, 0.86];
+
 function isExampleExpenseRecord(item) {
   if (!item || typeof item !== 'object') return false;
+  const title = String(item.title || '');
+  const notes = String(item.notes || '');
   return Boolean(
     item.isExample
-    || String(item.title || '').includes('[Example]')
-    || String(item.notes || '').includes('[Example]'),
+    || title.includes('[Auto]')
+    || title.includes('[Example]')
+    || notes.includes('[Auto]')
+    || notes.includes('[Example]'),
   );
 }
 
@@ -79,57 +131,107 @@ function formatWholeOrDecimalINR(amount) {
   }).format(n);
 }
 
-function buildTargetSpendSplit(ym, totalBudget, targetSpend) {
+function formatLiveTimestampIN(dateObj) {
+  try {
+    const dayMonth = dateObj.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+    const timeStr = dateObj
+      .toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
+      .toUpperCase();
+    return `${dayMonth}, ${timeStr}`;
+  } catch (_err) {
+    return todayDate();
+  }
+}
+
+function shuffleList(list) {
+  const arr = [...list];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function roundToCleanStep(val, step) {
+  return Math.max(step, Math.round(val / step) * step);
+}
+
+function buildFreshSpendPlanReact(ym, totalBudget, targetSpend, lockedRatio, plannerState) {
   const [y, m] = String(ym || todayMonth()).split('-').map(Number);
   const maxDay = (y && m) ? new Date(y, m, 0).getDate() : 28;
-  const todayDay = ym === todayMonth() ? new Date().getDate() : maxDay;
-  const makeDate = (offset) => {
-    const day = Math.max(1, Math.min(todayDay, Math.max(1, todayDay - offset)));
-    return `${ym}-${String(day).padStart(2, '0')}`;
-  };
-  const roundAmt = (v) => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
+  const now = new Date();
+  const baseDay = ym === todayMonth() ? now.getDate() : maxDay;
+  const isoDate = `${ym}-${String(Math.max(1, Math.min(maxDay, baseDay))).padStart(2, '0')}`;
+  const step = totalBudget >= 5000 ? 50 : 10;
 
-  const S = roundAmt(targetSpend);
-  const billsAmt = Math.round(S * 0.38);
-  const foodAmt = Math.round(S * 0.32);
-  const travelAmt = Math.round(S * 0.18);
-  const techAmt = roundAmt(Math.max(1, S - (billsAmt + foodAmt + travelAmt)));
-  const utilPct = totalBudget > 0 ? Math.round((S / totalBudget) * 100) : 0;
+  let effectiveTarget;
+  if (lockedRatio) {
+    effectiveTarget = roundToCleanStep(targetSpend, step);
+  } else if (plannerState.targetTouched && targetSpend > 0) {
+    effectiveTarget = roundToCleanStep(targetSpend * (0.85 + Math.random() * 0.30), step);
+  } else {
+    const baseRatio = DYNAMIC_REGIME_RATIOS[plannerState.clickCount % DYNAMIC_REGIME_RATIOS.length];
+    effectiveTarget = roundToCleanStep(totalBudget * baseRatio * (0.88 + Math.random() * 0.24), step);
+  }
 
-  return [
-    {
-      title: 'Rent, Wi-Fi & Utilities [Example]',
-      category: 'Bills',
-      amount: billsAmt,
-      expense_date: makeDate(3),
-      notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 38% of ${formatWholeOrDecimalINR(S)}`,
+  const allCats = ['Bills', 'Food', 'Travel', 'Tech', 'Other'];
+  const itemCount = plannerState.clickCount % 2 === 0 ? 4 : 5;
+
+  let chosen = [];
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const pickedCats = shuffleList(allCats).slice(0, itemCount);
+    const next = pickedCats.map((cat) => {
+      const pool = FRESH_MERCHANT_POOLS[cat] || ['Everyday Spend'];
+      const freshPool = pool.filter((name) => !plannerState.lastMerchants.has(name));
+      const candidates = freshPool.length > 0 ? freshPool : pool;
+      const merchant = candidates[Math.floor(Math.random() * candidates.length)];
+      const baseW = CATEGORY_BASE_WEIGHTS[cat] || 0.2;
+      return { cat, merchant, weight: baseW * (0.85 + Math.random() * 0.30) };
+    });
+    const sig = next.map((e) => `${e.cat}:${e.merchant}`).sort().join('|');
+    chosen = next;
+    if (sig !== plannerState.lastSignature) {
+      plannerState.lastSignature = sig;
+      break;
+    }
+  }
+
+  plannerState.lastMerchants = new Set(chosen.map((e) => e.merchant));
+  if (!lockedRatio && plannerState.clickCount % 3 === 2 && chosen.length > 1) {
+    chosen[chosen.length - 1].weight *= 1.85;
+  }
+
+  const totalW = chosen.reduce((s, e) => s + e.weight, 0) || 1;
+  let allocated = 0;
+  const amounts = chosen.map((entry, idx) => {
+    if (idx === chosen.length - 1) {
+      return roundToCleanStep(Math.max(step, effectiveTarget - allocated), step);
+    }
+    const amt = roundToCleanStep((entry.weight / totalW) * effectiveTarget, step);
+    allocated += amt;
+    return amt;
+  });
+
+  const actualSum = amounts.reduce((s, v) => s + v, 0);
+  const utilPct = totalBudget > 0 ? Math.round((actualSum / totalBudget) * 100) : 0;
+
+  let minuteCursor = Math.floor(Math.random() * 3);
+  const items = chosen.map((entry, idx) => {
+    if (idx > 0) minuteCursor += 5 + Math.floor(Math.random() * 14);
+    const liveStamp = formatLiveTimestampIN(new Date(now.getTime() - minuteCursor * 60 * 1000));
+    return {
+      title: `${entry.merchant} [Auto]`,
+      category: entry.cat,
+      amount: amounts[idx],
+      expense_date: isoDate,
+      timestamp_label: liveStamp,
+      notes: `[Auto] ${liveStamp} · ${utilPct}% runway batch`,
       isExample: true,
-    },
-    {
-      title: 'Groceries & Daily Food [Example]',
-      category: 'Food',
-      amount: foodAmt,
-      expense_date: makeDate(2),
-      notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 32% of ${formatWholeOrDecimalINR(S)}`,
-      isExample: true,
-    },
-    {
-      title: 'Metro, Fuel & Commute [Example]',
-      category: 'Travel',
-      amount: travelAmt,
-      expense_date: makeDate(1),
-      notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 18% of ${formatWholeOrDecimalINR(S)}`,
-      isExample: true,
-    },
-    {
-      title: 'Personal, Tech & Misc [Example]',
-      category: 'Tech',
-      amount: techAmt,
-      expense_date: makeDate(0),
-      notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 12% of ${formatWholeOrDecimalINR(S)}`,
-      isExample: true,
-    },
-  ];
+    };
+  });
+
+  plannerState.clickCount += 1;
+  return { items, actualSum };
 }
 
 const PALETTE = ['#14f195', '#9945ff', '#dfcdf5', '#55e9ab', '#ab66ff', '#f48252', '#ff754a'];
@@ -870,7 +972,9 @@ function App() {
 
   const [plannerBudgetInput, setPlannerBudgetInput] = useState(String(AUTO_PLAN_DEFAULT_BUDGET));
   const [plannerTargetInput, setPlannerTargetInput] = useState('7500');
+  const [plannerMode, setPlannerMode] = useState('replace');
   const plannerTargetTouchedRef = useRef(false);
+  const freshEngineRef = useRef({ lastMerchants: new Set(), lastSignature: '', clickCount: 0 });
 
   useEffect(() => {
     const synced = budgetValue > 0 ? Math.round((budgetValue + Number.EPSILON) * 100) / 100 : AUTO_PLAN_DEFAULT_BUDGET;
@@ -905,7 +1009,7 @@ function App() {
     [expenses],
   );
 
-  async function handleApplySmartPlan(customBudget = null, customTarget = null) {
+  async function handleApplySmartPlan(customBudget = null, customTarget = null, lockedRatio = false) {
     const rawBudget = customBudget !== null ? Number(customBudget) : Number(plannerBudgetInput || budgetValue || AUTO_PLAN_DEFAULT_BUDGET);
     const totalBudget = Number.isFinite(rawBudget) && rawBudget > 0
       ? Math.round((rawBudget + Number.EPSILON) * 100) / 100
@@ -916,17 +1020,23 @@ function App() {
       showError('Enter a valid Target Monthly Spend above ₹0.');
       return;
     }
-    const targetSpend = Math.round((rawTarget + Number.EPSILON) * 100) / 100;
-    setPlannerBudgetInput(String(totalBudget));
-    setPlannerTargetInput(String(targetSpend));
-    plannerTargetTouchedRef.current = true;
 
-    const generated = buildTargetSpendSplit(activeMonth, totalBudget, targetSpend);
+    const engineState = freshEngineRef.current;
+    engineState.targetTouched = plannerTargetTouchedRef.current;
+    const { items: generated, actualSum } = buildFreshSpendPlanReact(activeMonth, totalBudget, rawTarget, lockedRatio, engineState);
+    const shouldReplace = plannerMode !== 'append';
+
+    setPlannerBudgetInput(String(totalBudget));
+    if (lockedRatio || !plannerTargetTouchedRef.current) {
+      setPlannerTargetInput(String(actualSum));
+    }
 
     try {
       await api.saveBudget(activeMonth, totalBudget);
-      for (const existing of exampleExpenses) {
-        await api.deleteExpense(existing.id);
+      if (shouldReplace) {
+        for (const existing of exampleExpenses) {
+          await api.deleteExpense(existing.id);
+        }
       }
       for (const item of generated) {
         await api.createExpense({
@@ -942,8 +1052,7 @@ function App() {
       setComboTick((t) => t + 1);
       await loadDashboard({ month: activeMonth, category: 'ALL', queryText: '' });
     } catch (_apiErr) {
-      // Seamless localStorage fallback when running standalone without backend API
-      const preserved = expenses.filter((item) => !isExampleExpenseRecord(item));
+      const preserved = shouldReplace ? expenses.filter((item) => !isExampleExpenseRecord(item)) : [...expenses];
       let nextId = preserved.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1;
       const stamped = generated.map((item) => ({ id: nextId++, ...item }));
       const nextList = [...preserved, ...stamped];
@@ -981,14 +1090,8 @@ function App() {
       setComboTick((t) => t + 1);
     }
 
-    const diff = Math.round(((totalBudget - targetSpend) + Number.EPSILON) * 100) / 100;
-    if (diff < 0) {
-      const pct = Math.round((targetSpend / totalBudget) * 100);
-      showMessage(`🔥 Overspend alert: ${formatWholeOrDecimalINR(targetSpend)} planned (${pct}% of ${formatWholeOrDecimalINR(totalBudget)} budget).`);
-    } else {
-      const savePct = Math.round((diff / totalBudget) * 100);
-      showMessage(`✨ Split ${formatWholeOrDecimalINR(targetSpend)} across 4 categories · ${formatWholeOrDecimalINR(diff)} Saved (${savePct}%).`);
-    }
+    const modeTag = shouldReplace ? 'fresh plan' : 'appended batch';
+    showMessage(`🎲 Generated ${generated.length} ${modeTag} items (${formatWholeOrDecimalINR(actualSum)}).`);
   }
 
   async function handleClearAutoPlanExamples() {
@@ -1497,7 +1600,7 @@ function App() {
                     className="auto-plan-chip"
                     onClick={() => {
                       const b = Number(plannerBudgetInput || budgetValue || AUTO_PLAN_DEFAULT_BUDGET) || AUTO_PLAN_DEFAULT_BUDGET;
-                      handleApplySmartPlan(b, Math.round(b * 0.8));
+                      handleApplySmartPlan(b, Math.round(b * 0.8), true);
                     }}
                   >
                     ⚖️ 80% Balanced
@@ -1507,7 +1610,7 @@ function App() {
                     className="auto-plan-chip auto-plan-chip-stress"
                     onClick={() => {
                       const b = Number(plannerBudgetInput || budgetValue || AUTO_PLAN_DEFAULT_BUDGET) || AUTO_PLAN_DEFAULT_BUDGET;
-                      handleApplySmartPlan(b, Math.round(b * 1.15));
+                      handleApplySmartPlan(b, Math.round(b * 1.15), true);
                     }}
                   >
                     🔥 115% Stress-Test
@@ -1574,16 +1677,30 @@ function App() {
                   <button
                     type="button"
                     className="auto-plan-pill auto-plan-pill-primary"
-                    title="Auto-split target spend into 38% Bills, 32% Food, 18% Travel, 12% Tech"
+                    title="Generate a fresh randomized set of realistic expenses with live timestamps"
                     onClick={() => handleApplySmartPlan()}
                   >
-                    <span>✨ Auto-Split Example Expenses</span>
+                    <span>🎲 Generate Fresh Spend Plan</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="auto-plan-pill auto-plan-pill-mode"
+                    data-plan-mode={plannerMode}
+                    aria-pressed={plannerMode === 'append'}
+                    title="Toggle between replacing previous [Auto] items or appending new ones"
+                    onClick={() => {
+                      const next = plannerMode === 'replace' ? 'append' : 'replace';
+                      setPlannerMode(next);
+                      showMessage(next === 'append' ? 'Append mode: fresh plans stack onto ledger.' : 'Replace mode: fresh plans replace previous [Auto] items.');
+                    }}
+                  >
+                    <span>{plannerMode === 'append' ? 'Mode: Append' : 'Replace Previous'}</span>
                   </button>
                   {exampleExpenses.length > 0 ? (
                     <button
                       type="button"
                       className="auto-plan-pill auto-plan-pill-clear"
-                      title="Remove all [Example] tagged entries from this month"
+                      title="Remove all [Auto] / [Example] demo entries from this month"
                       onClick={handleClearAutoPlanExamples}
                     >
                       <span>Clear Examples</span>
@@ -1798,7 +1915,7 @@ function App() {
                         <div className="row-main">
                           <span className="row-title">{item.title}</span>
                           <span className="row-meta">
-                            {item.expense_date}
+                            {item.timestamp_label || item.expense_date}
                             {item.notes ? ` · ${item.notes}` : ''}
                           </span>
                         </div>

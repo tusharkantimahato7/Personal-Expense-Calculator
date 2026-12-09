@@ -1100,9 +1100,10 @@
 
       const meta = document.createElement('span');
       meta.className = 'row-meta';
+      const displayTime = item.timestamp_label || item.expense_date;
       meta.textContent = item.notes
-        ? `${item.expense_date} · ${item.notes}`
-        : `${item.expense_date}`;
+        ? `${displayTime} · ${item.notes}`
+        : `${displayTime}`;
 
       main.append(title, meta);
 
@@ -2417,7 +2418,7 @@
   }
 
   /* ========================================================================
-     SMART MONTHLY SPEND PLANNER (TWO-INPUT AUTO-SPLIT ALLOCATOR)
+     DYNAMIC 'FRESH EVERY CLICK' SMART SPEND PLANNER ENGINE
      ======================================================================== */
 
   const AUTO_PLAN_DEFAULT_BUDGET = 10000;
@@ -2431,8 +2432,60 @@
     'USB-C hub & desk accessories',
   ]);
 
+  const FRESH_MERCHANT_POOLS = {
+    Food: [
+      'Swiggy Lunch Order',
+      'Fresh Groceries & Veggies',
+      'Specialty Coffee & Snacks',
+      'Weekend Dinner Out',
+      'Bakery & Milk Delivery',
+      'Street Food & Chai',
+    ],
+    Bills: [
+      'Fiber Broadband Wi-Fi',
+      'Electricity Bill Split',
+      'Mobile Prepaid Recharge',
+      'Cloud Storage & OTT',
+      'Water & Gas Cylinder',
+    ],
+    Travel: [
+      'Metro & Local Transit Pass',
+      'Petrol / Fuel Refill',
+      'Uber / Rapido Commute',
+      'Intercity Train Ticket',
+      'Cab Airport Drop',
+    ],
+    Tech: [
+      'Domain & Hosting Renewal',
+      'GitHub / AI Tool Subscription',
+      'USB-C Hub & Cable',
+      'E-Book & Course Pass',
+      'Mechanical Keycaps',
+    ],
+    Other: [
+      'Pharmacy & Wellness',
+      'Gym Monthly Pass',
+      'Movie Tickets',
+      'Gift & Stationery',
+    ],
+  };
+
+  const CATEGORY_BASE_WEIGHTS = {
+    Bills: 0.34,
+    Food: 0.28,
+    Travel: 0.17,
+    Tech: 0.13,
+    Other: 0.08,
+  };
+
+  const DYNAMIC_REGIME_RATIOS = [0.56, 0.78, 0.93, 1.12, 0.64, 0.86];
+
   let plannerLastSyncedBudget = null;
   let plannerTargetTouched = false;
+  let plannerMode = 'replace'; // 'replace' | 'append'
+  let lastFreshMerchants = new Set();
+  let lastFreshSignature = '';
+  let freshClickCount = 0;
 
   function formatWholeOrDecimalINR(amount) {
     const n = Number(amount);
@@ -2446,65 +2499,135 @@
     }).format(n);
   }
 
+  function formatLiveTimestampIN(dateObj) {
+    try {
+      const dayMonth = dateObj.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+      const timeStr = dateObj
+        .toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
+        .toUpperCase();
+      return `${dayMonth}, ${timeStr}`;
+    } catch (_err) {
+      const hh = String(dateObj.getHours()).padStart(2, '0');
+      const mm = String(dateObj.getMinutes()).padStart(2, '0');
+      return `${todayDate()} ${hh}:${mm}`;
+    }
+  }
+
+  function shuffleArray(list) {
+    const arr = [...list];
+    for (let i = arr.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
   function isExampleExpense(item) {
     if (!item || typeof item !== 'object') return false;
+    const title = String(item.title || '');
+    const notes = String(item.notes || '');
     return Boolean(
       item.isExample
-      || String(item.title || '').includes('[Example]')
-      || String(item.notes || '').includes('[Example]'),
+      || title.includes('[Auto]')
+      || title.includes('[Example]')
+      || notes.includes('[Auto]')
+      || notes.includes('[Example]'),
     );
   }
 
-  function buildTargetSpendSplit(ym, totalBudget, targetSpend) {
+  function roundToCleanStep(value, step) {
+    return Math.max(step, Math.round(value / step) * step);
+  }
+
+  function buildFreshSpendPlan(ym, totalBudget, targetSpend, lockedRatio = false) {
     const [y, m] = String(ym || currentMonth()).split('-').map(Number);
     const maxDay = (y && m) ? new Date(y, m, 0).getDate() : 28;
-    const todayDay = ym === currentMonth() ? new Date().getDate() : maxDay;
-    const makeDate = (offset) => {
-      const day = Math.max(1, Math.min(todayDay, Math.max(1, todayDay - offset)));
-      return `${ym}-${String(day).padStart(2, '0')}`;
-    };
+    const now = new Date();
+    const isCurrMonth = ym === currentMonth();
+    const baseDay = isCurrMonth ? now.getDate() : maxDay;
+    const isoDate = `${ym}-${String(Math.max(1, Math.min(maxDay, baseDay))).padStart(2, '0')}`;
 
-    const S = round2(targetSpend);
-    const billsAmt = Math.round(S * 0.38);
-    const foodAmt = Math.round(S * 0.32);
-    const travelAmt = Math.round(S * 0.18);
-    const techAmt = round2(Math.max(1, S - (billsAmt + foodAmt + travelAmt)));
-    const utilPct = totalBudget > 0 ? Math.round((S / totalBudget) * 100) : 0;
+    const step = totalBudget >= 5000 ? 50 : 10;
 
-    return [
-      {
-        title: 'Rent, Wi-Fi & Utilities [Example]',
-        category: 'Bills',
-        amount: billsAmt,
-        expense_date: makeDate(3),
-        notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 38% of ${formatWholeOrDecimalINR(S)}`,
+    // Apply natural ±15% variance to target total when generating fresh plans (or locked ratio for quick chips)
+    let effectiveTarget;
+    if (lockedRatio) {
+      effectiveTarget = roundToCleanStep(targetSpend, step);
+    } else if (plannerTargetTouched && targetSpend > 0) {
+      const varianceFactor = 0.85 + Math.random() * 0.30; // ±15% natural variance
+      effectiveTarget = roundToCleanStep(targetSpend * varianceFactor, step);
+    } else {
+      const baseRatio = DYNAMIC_REGIME_RATIOS[freshClickCount % DYNAMIC_REGIME_RATIOS.length];
+      const varianceFactor = 0.88 + Math.random() * 0.24;
+      effectiveTarget = roundToCleanStep(totalBudget * baseRatio * varianceFactor, step);
+    }
+
+    const allCats = ['Bills', 'Food', 'Travel', 'Tech', 'Other'];
+    const itemCount = freshClickCount % 2 === 0 ? 4 : 5;
+
+    let chosenEntries = [];
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const pickedCats = shuffleArray(allCats).slice(0, itemCount);
+      const nextEntries = pickedCats.map((cat) => {
+        const pool = FRESH_MERCHANT_POOLS[cat] || ['Everyday Spend'];
+        const freshPool = pool.filter((name) => !lastFreshMerchants.has(name));
+        const candidates = freshPool.length > 0 ? freshPool : pool;
+        const merchant = candidates[Math.floor(Math.random() * candidates.length)];
+        const baseW = CATEGORY_BASE_WEIGHTS[cat] || 0.2;
+        const variedW = baseW * (0.85 + Math.random() * 0.30); // ±15% category weight variance
+        return { cat, merchant, weight: variedW };
+      });
+      const sig = nextEntries.map((e) => `${e.cat}:${e.merchant}`).sort().join('|');
+      chosenEntries = nextEntries;
+      if (sig !== lastFreshSignature) {
+        lastFreshSignature = sig;
+        break;
+      }
+    }
+
+    lastFreshMerchants = new Set(chosenEntries.map((e) => e.merchant));
+
+    // Occasionally boost the last entry on higher variance runs so Surprise/Anger reactions appear naturally
+    if (!lockedRatio && freshClickCount % 3 === 2 && chosenEntries.length > 1) {
+      chosenEntries[chosenEntries.length - 1].weight *= 1.85;
+    }
+
+    const totalWeight = chosenEntries.reduce((sum, e) => sum + e.weight, 0) || 1;
+    let allocated = 0;
+    const rawAmounts = chosenEntries.map((entry, idx) => {
+      if (idx === chosenEntries.length - 1) {
+        const rem = effectiveTarget - allocated;
+        return roundToCleanStep(Math.max(step, rem), step);
+      }
+      const amt = roundToCleanStep((entry.weight / totalWeight) * effectiveTarget, step);
+      allocated += amt;
+      return amt;
+    });
+
+    const actualSum = rawAmounts.reduce((s, v) => s + v, 0);
+    const utilPct = totalBudget > 0 ? Math.round((actualSum / totalBudget) * 100) : 0;
+
+    // Stagger real local timestamps by realistic minutes backwards from exact current time
+    let minuteCursor = Math.floor(Math.random() * 3);
+    const results = chosenEntries.map((entry, idx) => {
+      if (idx > 0) {
+        minuteCursor += 5 + Math.floor(Math.random() * 14);
+      }
+      const stampDate = new Date(now.getTime() - minuteCursor * 60 * 1000);
+      const liveStamp = formatLiveTimestampIN(stampDate);
+      return {
+        title: `${entry.merchant} [Auto]`,
+        category: entry.cat,
+        amount: rawAmounts[idx],
+        expense_date: isoDate,
+        timestamp_label: liveStamp,
+        notes: `[Auto] ${liveStamp} · ${utilPct}% runway batch`,
         isExample: true,
-      },
-      {
-        title: 'Groceries & Daily Food [Example]',
-        category: 'Food',
-        amount: foodAmt,
-        expense_date: makeDate(2),
-        notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 32% of ${formatWholeOrDecimalINR(S)}`,
-        isExample: true,
-      },
-      {
-        title: 'Metro, Fuel & Commute [Example]',
-        category: 'Travel',
-        amount: travelAmt,
-        expense_date: makeDate(1),
-        notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 18% of ${formatWholeOrDecimalINR(S)}`,
-        isExample: true,
-      },
-      {
-        title: 'Personal, Tech & Misc [Example]',
-        category: 'Tech',
-        amount: techAmt,
-        expense_date: makeDate(0),
-        notes: `[Example] Smart Spend Plan (${utilPct}% of budget) · 12% of ${formatWholeOrDecimalINR(S)}`,
-        isExample: true,
-      },
-    ];
+      };
+    });
+
+    freshClickCount += 1;
+    return { items: results, actualSum, utilPct };
   }
 
   function updatePlannerDeltaBadge() {
@@ -2559,7 +2682,7 @@
     }
   }
 
-  async function applySmartSpendPlan(customBudget = null, customTarget = null) {
+  async function applySmartSpendPlan(customBudget = null, customTarget = null, lockedRatio = false) {
     const ym = monthInput.value || currentMonth();
     const budgetEl = $('#planner-budget-input');
     const targetEl = $('#planner-target-input');
@@ -2573,21 +2696,24 @@
       targetEl?.focus();
       return;
     }
-    const targetSpend = round2(rawTarget);
+
+    const { items: generated, actualSum } = buildFreshSpendPlan(ym, totalBudget, rawTarget, lockedRatio);
+    const shouldReplace = plannerMode !== 'append';
 
     if (budgetEl) budgetEl.value = String(totalBudget);
-    if (targetEl) targetEl.value = String(targetSpend);
+    if (targetEl && (lockedRatio || !plannerTargetTouched)) {
+      targetEl.value = String(actualSum);
+    }
     plannerLastSyncedBudget = totalBudget;
-    plannerTargetTouched = true;
     updatePlannerDeltaBadge();
-
-    const generated = buildTargetSpendSplit(ym, totalBudget, targetSpend);
 
     if (state.mode === 'api') {
       await saveBudgetRecord(ym, totalBudget);
-      const existingExamples = state.expenses.filter(isExampleExpense);
-      for (let i = 0; i < existingExamples.length; i += 1) {
-        await deleteExpenseRecord(existingExamples[i].id);
+      if (shouldReplace) {
+        const existingExamples = state.expenses.filter(isExampleExpense);
+        for (let i = 0; i < existingExamples.length; i += 1) {
+          await deleteExpenseRecord(existingExamples[i].id);
+        }
       }
       for (let i = 0; i < generated.length; i += 1) {
         const g = generated[i];
@@ -2603,17 +2729,19 @@
       const vault = readVault();
       vault.budgets[ym] = totalBudget;
 
-      const monthItems = vault.expenses.filter((item) => String(item.expense_date || '').startsWith(ym));
-      const hasOnlySeedOrExamples = monthItems.length > 0 && monthItems.every(
-        (item) => isExampleExpense(item) || STARTER_SEED_TITLES.has(String(item.title || '')),
-      );
+      if (shouldReplace) {
+        const monthItems = vault.expenses.filter((item) => String(item.expense_date || '').startsWith(ym));
+        const hasOnlySeedOrExamples = monthItems.length > 0 && monthItems.every(
+          (item) => isExampleExpense(item) || STARTER_SEED_TITLES.has(String(item.title || '')),
+        );
 
-      vault.expenses = vault.expenses.filter((item) => {
-        if (!String(item.expense_date || '').startsWith(ym)) return true;
-        if (isExampleExpense(item)) return false;
-        if (hasOnlySeedOrExamples && STARTER_SEED_TITLES.has(String(item.title || ''))) return false;
-        return true;
-      });
+        vault.expenses = vault.expenses.filter((item) => {
+          if (!String(item.expense_date || '').startsWith(ym)) return true;
+          if (isExampleExpense(item)) return false;
+          if (hasOnlySeedOrExamples && STARTER_SEED_TITLES.has(String(item.title || ''))) return false;
+          return true;
+        });
+      }
 
       let nextId = Math.max(
         Number(vault.nextId || 1),
@@ -2636,14 +2764,9 @@
     renderComboChart(true);
     updateBehavioralUI(true);
 
-    const diff = round2(totalBudget - targetSpend);
-    if (diff < 0) {
-      const pct = Math.round((targetSpend / totalBudget) * 100);
-      announce(`🔥 Overspend alert: ${formatWholeOrDecimalINR(targetSpend)} planned (${pct}% of ${formatWholeOrDecimalINR(totalBudget)} budget).`);
-    } else {
-      const savePct = Math.round((diff / totalBudget) * 100);
-      announce(`✨ Split ${formatWholeOrDecimalINR(targetSpend)} across 4 categories · ${formatWholeOrDecimalINR(diff)} Saved (${savePct}%).`);
-    }
+    const activeEmo = EMOTIONS[getActiveEmotionKey()]?.label || 'LIVE';
+    const modeTag = shouldReplace ? 'fresh plan' : 'appended batch';
+    announce(`🎲 Generated ${generated.length} ${modeTag} items (${formatWholeOrDecimalINR(actualSum)}) · Mood: ${activeEmo}.`);
   }
 
   async function clearAutoPlanExamples() {
@@ -2669,13 +2792,15 @@
     await loadDashboard();
     renderComboChart(true);
     updateBehavioralUI(true);
-    announce(`Cleared ${existingExamples.length} [Example] planned ${existingExamples.length === 1 ? 'entry' : 'entries'}.`);
+    announce(`Cleared ${existingExamples.length} [Auto] / [Example] demo ${existingExamples.length === 1 ? 'entry' : 'entries'}.`);
   }
 
   function initAutoPlan() {
     const budgetEl = $('#planner-budget-input');
     const targetEl = $('#planner-target-input');
     const splitBtn = $('#planner-autosplit-btn');
+    const modeToggleBtn = $('#planner-mode-toggle');
+    const modeLabelEl = $('#planner-mode-label');
     const clearBtn = $('#clear-examples-btn');
 
     if (budgetEl) {
@@ -2696,7 +2821,7 @@
       targetEl.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
           event.preventDefault();
-          applySmartSpendPlan().catch((err) => setWorkspaceError(err?.message || 'Could not split spend plan.'));
+          applySmartSpendPlan().catch((err) => setWorkspaceError(err?.message || 'Could not generate fresh spend plan.'));
         }
       });
     }
@@ -2704,8 +2829,20 @@
     if (splitBtn) {
       splitBtn.addEventListener('click', () => {
         applySmartSpendPlan().catch((err) => {
-          setWorkspaceError(err?.message || 'Could not generate example spend plan.');
+          setWorkspaceError(err?.message || 'Could not generate fresh spend plan.');
         });
+      });
+    }
+
+    if (modeToggleBtn) {
+      modeToggleBtn.addEventListener('click', () => {
+        plannerMode = plannerMode === 'replace' ? 'append' : 'replace';
+        modeToggleBtn.dataset.planMode = plannerMode;
+        modeToggleBtn.setAttribute('aria-pressed', String(plannerMode === 'append'));
+        if (modeLabelEl) {
+          modeLabelEl.textContent = plannerMode === 'append' ? 'Mode: Append' : 'Replace Previous';
+        }
+        announce(plannerMode === 'append' ? 'Append mode: fresh plans will stack onto ledger.' : 'Replace mode: fresh plans replace previous [Auto] items.');
       });
     }
 
@@ -2715,7 +2852,7 @@
         const safeBudget = Number.isFinite(curBudget) && curBudget > 0 ? round2(curBudget) : AUTO_PLAN_DEFAULT_BUDGET;
         const ratio = btn.dataset.autoPlan === 'overspend' ? 1.15 : 0.80;
         const computedTarget = Math.round(safeBudget * ratio);
-        applySmartSpendPlan(safeBudget, computedTarget).catch((err) => {
+        applySmartSpendPlan(safeBudget, computedTarget, true).catch((err) => {
           setWorkspaceError(err?.message || 'Could not apply scenario split.');
         });
       });

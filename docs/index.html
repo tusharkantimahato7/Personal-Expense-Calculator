@@ -669,11 +669,15 @@
             </label>
 
             <div class="auto-plan-actions">
-              <button id="planner-autosplit-btn" class="auto-plan-pill auto-plan-pill-primary" type="button" title="Auto-split target spend into 38% Bills, 32% Food, 18% Travel, 12% Tech">
-                <span>✨ Auto-Split Example Expenses</span>
+              <button id="planner-autosplit-btn" class="auto-plan-pill auto-plan-pill-primary" type="button" title="Generate a fresh randomized set of realistic expenses with live timestamps">
+                <span>🎲 Generate Fresh Spend Plan</span>
               </button>
 
-              <button id="clear-examples-btn" class="auto-plan-pill auto-plan-pill-clear" type="button" hidden title="Remove all [Example] tagged entries from this month">
+              <button id="planner-mode-toggle" class="auto-plan-pill auto-plan-pill-mode" type="button" data-plan-mode="replace" aria-pressed="false" title="Toggle between replacing previous [Auto] items or appending new ones">
+                <span id="planner-mode-label">Replace Previous</span>
+              </button>
+
+              <button id="clear-examples-btn" class="auto-plan-pill auto-plan-pill-clear" type="button" hidden title="Remove all [Auto] / [Example] demo entries from this month">
                 <span>Clear Examples</span>
                 <span id="clear-examples-count" class="auto-plan-count">0</span>
               </button>
