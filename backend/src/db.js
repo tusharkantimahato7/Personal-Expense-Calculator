@@ -1,21 +1,55 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const sqlite3 = require('sqlite3');
-const { open } = require('sqlite');
+const { DatabaseSync } = require('node:sqlite');
 
 const INSTANCE_DIR = path.join(__dirname, '..', 'instance');
 const DB_PATH = path.join(INSTANCE_DIR, 'expenses.db');
 
-async function ensureDbDir() {
-  await fs.mkdir(INSTANCE_DIR, { recursive: true });
+function normalizeParams(params) {
+  if (params.length === 1 && Array.isArray(params[0])) {
+    return params[0];
+  }
+  return params;
 }
 
-async function initDb() {
-  await ensureDbDir();
-  const db = await open({
-    filename: DB_PATH,
-    driver: sqlite3.Database,
-  });
+function toPlainRow(row) {
+  return row ? { ...row } : undefined;
+}
+
+function createAsyncAdapter(rawDb) {
+  return {
+    async exec(sql) {
+      rawDb.exec(sql);
+    },
+    async get(sql, ...params) {
+      const statement = rawDb.prepare(sql);
+      return toPlainRow(statement.get(...normalizeParams(params)));
+    },
+    async all(sql, ...params) {
+      const statement = rawDb.prepare(sql);
+      return statement.all(...normalizeParams(params)).map(toPlainRow);
+    },
+    async run(sql, ...params) {
+      const statement = rawDb.prepare(sql);
+      const info = statement.run(...normalizeParams(params));
+      return {
+        lastID: Number(info.lastInsertRowid),
+        changes: Number(info.changes),
+      };
+    },
+    async close() {
+      rawDb.close();
+    },
+  };
+}
+
+async function initDb(dbPath = process.env.BACKEND_DB_PATH || DB_PATH) {
+  if (dbPath !== ':memory:') {
+    await fs.mkdir(path.dirname(dbPath), { recursive: true });
+  }
+
+  const rawDb = new DatabaseSync(dbPath);
+  const db = createAsyncAdapter(rawDb);
 
   await db.exec(`
     CREATE TABLE IF NOT EXISTS expenses (
