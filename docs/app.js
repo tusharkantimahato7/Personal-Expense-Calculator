@@ -17,6 +17,10 @@
   const CATEGORY_COLORS = {
     'Housing': '#9945ff',
     'Food & drink': '#14f195',
+    'Food': '#14f195',
+    'Bills': '#f59e0b',
+    'Travel': '#38bdf8',
+    'Tech': '#9945ff',
     'Transport': '#dfcdf5',
     'Utilities': '#55e9ab',
     'Shopping': '#ab66ff',
@@ -2404,11 +2408,206 @@
 
   function renderAll(forceComboReplay = false) {
     renderMetricsAndInsight();
+    renderAutoPlanControls();
     renderCategoryRail();
     renderExpenseList(true);
     renderBreakdown();
     renderComboChart(forceComboReplay);
     updateBehavioralUI(forceComboReplay);
+  }
+
+  /* ========================================================================
+     SMART AUTO-PLAN (EXAMPLE BUDGET SPLIT ALLOCATOR)
+     ======================================================================== */
+
+  const AUTO_PLAN_DEFAULT_BUDGET = 10000;
+  const STARTER_SEED_TITLES = new Set([
+    'Apartment rent & maintenance',
+    'Weekly grocery & produce haul',
+    'Fiber broadband & electricity bill',
+    'Metro pass & cab commutes',
+    'Specialty coffee & team lunch',
+    'Gym membership & physio check',
+    'USB-C hub & desk accessories',
+  ]);
+
+  function isExampleExpense(item) {
+    if (!item || typeof item !== 'object') return false;
+    return Boolean(
+      item.isExample
+      || String(item.title || '').includes('[Example]')
+      || String(item.notes || '').includes('[Example]'),
+    );
+  }
+
+  function buildAutoPlanItems(ym, baseBudget, scenario) {
+    const [y, m] = String(ym || currentMonth()).split('-').map(Number);
+    const maxDay = (y && m) ? new Date(y, m, 0).getDate() : 28;
+    const todayDay = ym === currentMonth() ? new Date().getDate() : maxDay;
+    const makeDate = (offset) => {
+      const day = Math.max(1, Math.min(todayDay, Math.max(1, todayDay - offset)));
+      return `${ym}-${String(day).padStart(2, '0')}`;
+    };
+
+    const templates = scenario === 'overspend'
+      ? [
+          { title: 'Rent, Utilities & Late Fees [Example]', category: 'Bills', pct: 0.45, offset: 3 },
+          { title: 'Fine Dining & Weekend Hosting [Example]', category: 'Food', pct: 0.30, offset: 2 },
+          { title: 'Emergency Flight & Cab Surge [Example]', category: 'Travel', pct: 0.20, offset: 1 },
+          { title: 'Flagship Gear Impulse Upgrade [Example]', category: 'Tech', pct: 0.20, offset: 0 },
+        ]
+      : [
+          { title: 'Monthly Utilities & Wi-Fi [Example]', category: 'Bills', pct: 0.30, offset: 3 },
+          { title: 'Groceries & Daily Meals [Example]', category: 'Food', pct: 0.25, offset: 2 },
+          { title: 'Commute & Local Travel [Example]', category: 'Travel', pct: 0.15, offset: 1 },
+          { title: 'Apps, Books & Gear [Example]', category: 'Tech', pct: 0.10, offset: 0 },
+        ];
+
+    const label = scenario === 'overspend' ? 'Overspend Stress-Test (115%)' : 'Balanced Plan (80%)';
+    return templates.map((tpl) => ({
+      title: tpl.title,
+      category: tpl.category,
+      amount: round2(baseBudget * tpl.pct),
+      expense_date: makeDate(tpl.offset),
+      notes: `[Example] ${label} · ${Math.round(tpl.pct * 100)}% of ${formatCurrency(baseBudget)} budget`,
+      isExample: true,
+    }));
+  }
+
+  function renderAutoPlanControls() {
+    const chip = $('#auto-plan-budget-chip');
+    const clearBtn = $('#clear-examples-btn');
+    const clearCount = $('#clear-examples-count');
+    const activeBudget = state.budget > 0 ? state.budget : AUTO_PLAN_DEFAULT_BUDGET;
+
+    if (chip) {
+      chip.textContent = `BASE: ${formatCompactCurrency(activeBudget).replace(/\.00$/, '')}`;
+    }
+
+    const exampleCount = state.expenses.filter(isExampleExpense).length;
+    if (clearBtn) {
+      clearBtn.hidden = exampleCount === 0;
+    }
+    if (clearCount) {
+      clearCount.textContent = String(exampleCount);
+    }
+  }
+
+  async function applyAutoPlanScenario(scenario = 'balanced') {
+    const ym = monthInput.value || currentMonth();
+    const effectiveBudget = state.budget > 0 ? round2(state.budget) : AUTO_PLAN_DEFAULT_BUDGET;
+    const generated = buildAutoPlanItems(ym, effectiveBudget, scenario);
+
+    if (state.mode === 'api') {
+      if (state.budget <= 0) {
+        await saveBudgetRecord(ym, effectiveBudget);
+      }
+      const existingExamples = state.expenses.filter(isExampleExpense);
+      for (let i = 0; i < existingExamples.length; i += 1) {
+        await deleteExpenseRecord(existingExamples[i].id);
+      }
+      for (let i = 0; i < generated.length; i += 1) {
+        const g = generated[i];
+        await saveExpenseRecord(null, {
+          title: g.title,
+          category: g.category,
+          amount: g.amount,
+          expense_date: g.expense_date,
+          notes: g.notes,
+        });
+      }
+    } else {
+      const vault = readVault();
+      if (!(Number(vault.budgets[ym]) > 0)) {
+        vault.budgets[ym] = effectiveBudget;
+      }
+
+      const monthItems = vault.expenses.filter((item) => String(item.expense_date || '').startsWith(ym));
+      const hasOnlySeedOrExamples = monthItems.length > 0 && monthItems.every(
+        (item) => isExampleExpense(item) || STARTER_SEED_TITLES.has(String(item.title || '')),
+      );
+
+      vault.expenses = vault.expenses.filter((item) => {
+        if (!String(item.expense_date || '').startsWith(ym)) return true;
+        if (isExampleExpense(item)) return false;
+        if (hasOnlySeedOrExamples && STARTER_SEED_TITLES.has(String(item.title || ''))) return false;
+        return true;
+      });
+
+      let nextId = Math.max(
+        Number(vault.nextId || 1),
+        vault.expenses.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1,
+      );
+      generated.forEach((item) => {
+        vault.expenses.push({ id: nextId, ...item });
+        nextId += 1;
+      });
+      vault.nextId = nextId;
+      writeVault(vault);
+    }
+
+    state.activeCategory = 'ALL';
+    state.searchQuery = '';
+    if (searchInput) searchInput.value = '';
+    behavioralState.selectedMode = 'auto';
+
+    await loadDashboard();
+    renderComboChart(true);
+    updateBehavioralUI(true);
+
+    const totalPlanned = round2(generated.reduce((sum, item) => sum + item.amount, 0));
+    if (scenario === 'overspend') {
+      announce(`🔥 Overspend Stress-Test loaded: ${formatCurrency(totalPlanned)} (115% of ${formatCurrency(effectiveBudget)}) — Stickman alert active.`);
+    } else {
+      const savedAmt = round2(effectiveBudget - totalPlanned);
+      announce(`✨ Balanced Auto-Plan loaded: ${formatCurrency(totalPlanned)} spent (80%) · ${formatCurrency(savedAmt)} safely saved.`);
+    }
+  }
+
+  async function clearAutoPlanExamples() {
+    const ym = monthInput.value || currentMonth();
+    const existingExamples = state.expenses.filter(isExampleExpense);
+    if (!existingExamples.length) return;
+
+    if (state.mode === 'api') {
+      for (let i = 0; i < existingExamples.length; i += 1) {
+        await deleteExpenseRecord(existingExamples[i].id);
+      }
+    } else {
+      const vault = readVault();
+      vault.expenses = vault.expenses.filter((item) => {
+        if (!String(item.expense_date || '').startsWith(ym)) return true;
+        return !isExampleExpense(item);
+      });
+      writeVault(vault);
+    }
+
+    state.activeCategory = 'ALL';
+    behavioralState.selectedMode = 'auto';
+    await loadDashboard();
+    renderComboChart(true);
+    updateBehavioralUI(true);
+    announce(`Cleared ${existingExamples.length} [Example] budget split ${existingExamples.length === 1 ? 'entry' : 'entries'}.`);
+  }
+
+  function initAutoPlan() {
+    $$('[data-auto-plan]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const scenario = btn.dataset.autoPlan === 'overspend' ? 'overspend' : 'balanced';
+        applyAutoPlanScenario(scenario).catch((err) => {
+          setWorkspaceError(err?.message || 'Could not apply auto-plan scenario.');
+        });
+      });
+    });
+
+    const clearBtn = $('#clear-examples-btn');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        clearAutoPlanExamples().catch((err) => {
+          setWorkspaceError(err?.message || 'Could not clear example entries.');
+        });
+      });
+    }
   }
 
   /* ========================================================================
@@ -3340,6 +3539,7 @@
   initThemeToggle();
   initKineticIntroOverlay();
   initHeroScrambleHeadline();
+  initAutoPlan();
   initScrollMotion();
   initHorizontalMarquee();
   initRevealObserver();

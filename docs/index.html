@@ -610,6 +610,36 @@
           </div>
         </div>
 
+        <!-- Smart Auto-Plan (Example Budget Split) Quick Actions Bar -->
+        <div class="auto-plan-bar" id="auto-plan-bar" aria-label="Smart budget auto-allocator">
+          <div class="auto-plan-meta">
+            <span class="auto-plan-kicker">
+              <span class="scan-dot" aria-hidden="true"></span>
+              SMART AUTO-PLAN // EXAMPLE SPLIT
+            </span>
+            <span class="auto-plan-budget-chip" id="auto-plan-budget-chip">BASE: ₹10,000</span>
+          </div>
+
+          <div class="auto-plan-actions">
+            <button id="auto-plan-primary-btn" class="auto-plan-pill auto-plan-pill-primary" type="button" data-auto-plan="balanced" title="Generate 4 proportional example expenses totaling 80% of your monthly budget">
+              <span>✨ Auto-Plan Example Spend</span>
+            </button>
+
+            <button id="auto-plan-balanced-btn" class="auto-plan-pill auto-plan-pill-balanced" type="button" data-auto-plan="balanced" title="80% Balanced split: 30% Bills, 25% Food, 15% Travel, 10% Tech">
+              <span>⚖️ Balanced Plan (80%)</span>
+            </button>
+
+            <button id="auto-plan-overspend-btn" class="auto-plan-pill auto-plan-pill-stress" type="button" data-auto-plan="overspend" title="115% Overspend stress-test to trigger Combo Chart surge and Stickman alert">
+              <span>🔥 Overspend Stress-Test (115%)</span>
+            </button>
+
+            <button id="clear-examples-btn" class="auto-plan-pill auto-plan-pill-clear" type="button" hidden title="Remove all [Example] tagged entries from this month">
+              <span>Clear Examples</span>
+              <span id="clear-examples-count" class="auto-plan-count">0</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Inline Dark-Mode Add / Edit Expense Panel -->
         <div id="inline-form-panel" class="editorial-form-panel" hidden>
           <div class="editorial-form-head">
